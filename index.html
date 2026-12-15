@@ -29,6 +29,10 @@
           <span class="meta-pill meta-result" id="metaResult">—</span>
           <strong class="meta-map-title" id="metaMap">—</strong>
           <span class="meta-mode-sub" id="metaMode">—</span>
+          <button type="button" class="coach-header-pill" id="coachHeaderPill" title="Open AI Coach">
+            <span>✦ AI</span>
+            <strong id="coachHeaderScore">—</strong>
+          </button>
           <span id="metaScore" hidden>0 : 0</span>
         </div>
 
@@ -279,10 +283,14 @@
         </aside>
       </main>
 
-      <!-- Bottom Analytics Deck (Phase 4: Charts, Inspector, Kill Feed & Chat, Scoreboard) -->
+      <!-- Bottom Analytics Deck (AI Coach, Charts, Inspector, Kill Feed & Chat, Scoreboard) -->
       <section class="analytics-deck" id="analyticsDeck" aria-label="Battle analytics">
         <div class="analytics-tabs" role="tablist">
-          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="charts" data-i18n="tabCharts">
+          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="coach">
+            <span data-i18n="tabCoach">✦ AI Coach</span>
+            <span class="tab-score-badge" id="tabCoachScore">—</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="charts" data-i18n="tabCharts">
             HP &amp; Gyvų grafikai
           </button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="inspector" data-i18n="tabInspector">
@@ -296,8 +304,13 @@
           </button>
         </div>
 
+        <!-- Tab 0: Hybrid AI Coach (1-10 Rating, Minuses, Outside Control, Gemini LLM) -->
+        <div class="tab-panel" id="tabPanel-coach" role="tabpanel">
+          <div class="coach-layout" id="coachContent"></div>
+        </div>
+
         <!-- Tab 1: Interactive HP & Alive Tanks Charts -->
-        <div class="tab-panel" id="tabPanel-charts" role="tabpanel">
+        <div class="tab-panel" id="tabPanel-charts" role="tabpanel" hidden>
           <div class="analytics-subbar">
             <div class="subbar-group">
               <div class="seg-group" id="chartModeGroup">

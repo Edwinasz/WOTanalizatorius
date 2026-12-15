@@ -9,6 +9,7 @@ import { createDemoBattle } from '../data/demoBattle.js';
 import { worldToGridCell } from '../data/maps.js';
 import { MinimapRenderer } from '../render/minimapRenderer.js';
 import { TeamChartRenderer, TankSparklineRenderer } from '../render/chartsRenderer.js';
+import { evaluateBattleCoach, requestGeminiDeepCoach } from '../analytics/aiCoach.js';
 import { t, getLang, setLang, translateClass } from '../i18n/translations.js';
 
 const REAL_MAUS_SAMPLE_URL =
@@ -87,13 +88,15 @@ class AppController {
     this._rosterNodes = new Map();
     this._toastTimer = null;
 
-    // Phase 4 analytics state
-    this.activeTab = 'charts';
+    // Phase 4 & 6 analytics state
+    this.activeTab = 'coach';
     this.eventFilter = 'all';
     this.scoreboardTeam = 'all';
     this.scoreboardSort = { key: 'damageDealt', dir: 'desc' };
     this._sparklineRenderer = null;
     this._lastInspectorKey = null;
+    this._coachReport = null;
+    this._geminiText = '';
 
     this._cacheDom();
     this._initRenderer();
@@ -174,8 +177,12 @@ class AppController {
       dropOverlay: document.getElementById('dropOverlay'),
       toast: document.getElementById('toast'),
 
-      // Phase 4 Analytics & Diagnostics DOM
+      // Phase 4 & 6 Analytics & Diagnostics DOM
       analyticsDeck: document.getElementById('analyticsDeck'),
+      coachHeaderPill: document.getElementById('coachHeaderPill'),
+      coachHeaderScore: document.getElementById('coachHeaderScore'),
+      tabCoachScore: document.getElementById('tabCoachScore'),
+      coachContent: document.getElementById('coachContent'),
       chartModeGroup: document.getElementById('chartModeGroup'),
       chartKpis: document.getElementById('chartKpis'),
       teamChartCanvas: document.getElementById('teamChartCanvas'),
@@ -295,12 +302,19 @@ class AppController {
       if (this.battle) {
         this._renderMeta();
         this._buildRosters();
+        this._renderCoach();
         this._renderChartKpis();
         this._renderEventsFeed();
         this._renderScoreboard();
         this._lastInspectorKey = null;
         this._renderAtCurrentTime();
       }
+    });
+
+    // Header AI Coach pill jumps straight to AI Coach section
+    this.dom.coachHeaderPill?.addEventListener('click', () => {
+      this._switchTab('coach');
+      this.dom.analyticsDeck.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
 
     // Phase 4 Analytics Tabs
@@ -576,10 +590,12 @@ class AppController {
     this.renderer.setSelectedTank(this.selectedTankId);
     this.teamChart.setBattle(battle);
     this._lastInspectorKey = null;
+    this._geminiText = '';
     this._updateZoomLabel();
     this._renderMeta();
     this._buildTimelineMarkers();
     this._buildRosters();
+    this._renderCoach();
     this._renderChartKpis();
     this._renderEventsFeed();
     this._renderScoreboard();
@@ -918,6 +934,197 @@ class AppController {
     } else if (tabName === 'events') {
       this._syncEventsFeedTime();
     }
+  }
+
+  _renderCoach() {
+    if (!this.battle) return;
+    const report = evaluateBattleCoach(this.battle, getLang());
+    this._coachReport = report;
+    if (!report) return;
+
+    const scoreText = report.overallScore.toFixed(1);
+    if (this.dom.coachHeaderScore) {
+      this.dom.coachHeaderScore.textContent = `${scoreText}/10`;
+      this.dom.coachHeaderPill.style.borderColor = `${report.gradeColor}66`;
+      this.dom.coachHeaderPill.style.color = report.gradeColor;
+    }
+    if (this.dom.tabCoachScore) {
+      this.dom.tabCoachScore.textContent = scoreText;
+      this.dom.tabCoachScore.style.color = report.gradeColor;
+    }
+
+    const r = 32;
+    const circ = 2 * Math.PI * r;
+    const dashOffset = circ * (1 - report.overallScore / 10);
+
+    let savedKey = '';
+    try {
+      savedKey = localStorage.getItem('wot_gemini_api_key') || '';
+    } catch {
+      // Ignore
+    }
+
+    const renderJumpBtn = (item) =>
+      item.timestamp !== null && item.timestamp !== undefined
+        ? `<button type="button" class="coach-jump-btn" data-coach-seek="${item.timestamp}" title="${escapeHtml(t('coachJumpMap'))}">⏱ ${escapeHtml(item.timeLabel || formatTime(item.timestamp))}</button>`
+        : '';
+
+    const minusesHtml = report.minuses.length
+      ? report.minuses
+          .map(
+            (m) => `
+          <div class="coach-card coach-card-minus">
+            <div class="coach-card-head">
+              <span class="coach-card-title">${escapeHtml(m.title)}</span>
+              ${renderJumpBtn(m)}
+            </div>
+            <div class="coach-card-detail">${escapeHtml(m.detail)}</div>
+          </div>`
+          )
+          .join('')
+      : `<div class="coach-card coach-card-strength"><div class="coach-card-detail">${escapeHtml(t('coachNoMinuses'))}</div></div>`;
+
+    const externalHtml = report.externalFactors.length
+      ? report.externalFactors
+          .map(
+            (e) => `
+          <div class="coach-card coach-card-external">
+            <div class="coach-card-head">
+              <span class="coach-card-title">${escapeHtml(e.title)}</span>
+              ${renderJumpBtn(e)}
+            </div>
+            <div class="coach-card-detail">${escapeHtml(e.detail)}</div>
+          </div>`
+          )
+          .join('')
+      : `<div class="coach-card"><div class="coach-card-detail">${escapeHtml(t('coachNoExternal'))}</div></div>`;
+
+    const strengthsHtml = report.strengths
+      .map(
+        (s) => `
+        <div class="coach-card coach-card-strength">
+          <div class="coach-card-title">${escapeHtml(s.title)}</div>
+          <div class="coach-card-detail">${escapeHtml(s.detail)}</div>
+        </div>`
+      )
+      .join('');
+
+    this.dom.coachContent.innerHTML = `
+      <div class="coach-scorecard">
+        <div class="coach-ring-row">
+          <div class="coach-ring-wrap">
+            <svg viewBox="0 0 76 76" width="76" height="76">
+              <circle cx="38" cy="38" r="${r}" fill="none" stroke="var(--bg-elevated)" stroke-width="6"/>
+              <circle cx="38" cy="38" r="${r}" fill="none" stroke="${report.gradeColor}" stroke-width="6"
+                stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"
+                transform="rotate(-90 38 38)"/>
+            </svg>
+            <span class="coach-ring-num" style="color:${report.gradeColor}">${scoreText}</span>
+          </div>
+          <div>
+            <div class="coach-verdict-grade" style="color:${report.gradeColor}">Grade ${escapeHtml(report.grade)} • 1–10 Rating</div>
+            <h3 class="coach-verdict-title">${escapeHtml(report.verdict)}</h3>
+            <div class="coach-verdict-sub">${escapeHtml(report.player.tankName)} • ${escapeHtml(report.player.name)}</div>
+          </div>
+        </div>
+
+        <div class="coach-subscores">
+          ${report.subScores
+            .map((sub) => {
+              const barColor =
+                sub.score >= 8 ? 'var(--ally)' : sub.score >= 5.5 ? 'var(--accent)' : '#fb923c';
+              return `
+                <div class="subscore-row">
+                  <div class="subscore-head"><span>${escapeHtml(sub.label)}</span><strong>${sub.score.toFixed(1)} / 10</strong></div>
+                  <div class="subscore-track"><div class="subscore-fill" style="width:${sub.score * 10}%;background:${barColor}"></div></div>
+                </div>`;
+            })
+            .join('')}
+        </div>
+
+        <div class="coach-gemini-box">
+          <span class="coach-gemini-label">✨ ${escapeHtml(t('coachGeminiTitle'))}</span>
+          <div class="coach-key-row">
+            <input type="password" id="geminiKeyInput" class="coach-key-input" value="${escapeHtml(savedKey)}" placeholder="${escapeHtml(t('coachGeminiKeyPlaceholder'))}" />
+            ${
+              savedKey
+                ? `<button type="button" id="clearGeminiKeyBtn" class="chip">${escapeHtml(t('coachGeminiClear'))}</button>`
+                : ''
+            }
+          </div>
+          <button type="button" id="askGeminiBtn" class="btn btn-primary" style="justify-content:center">
+            ✨ ${escapeHtml(t('coachGeminiBtn'))}
+          </button>
+          <div id="geminiCoachOutput" class="coach-gemini-output" ${this._geminiText ? '' : 'hidden'}>${escapeHtml(this._geminiText)}</div>
+        </div>
+      </div>
+
+      <div class="coach-columns">
+        <div class="coach-section">
+          <h3 class="coach-section-title" style="color:#fb923c">⚠ ${escapeHtml(t('coachMinusesTitle'))}</h3>
+          ${minusesHtml}
+        </div>
+
+        <div class="coach-section">
+          <h3 class="coach-section-title" style="color:var(--accent)">🛡 ${escapeHtml(t('coachExternalTitle'))}</h3>
+          ${externalHtml}
+        </div>
+
+        <div class="coach-section coach-section-full">
+          <h3 class="coach-section-title" style="color:var(--ally)">★ ${escapeHtml(t('coachStrengthsTitle'))}</h3>
+          <div class="coach-columns">${strengthsHtml}</div>
+        </div>
+      </div>
+    `;
+
+    // Bind timestamp jump buttons inside Coach cards
+    for (const btn of this.dom.coachContent.querySelectorAll('[data-coach-seek]')) {
+      btn.addEventListener('click', () => {
+        const targetT = Math.max(0, Number(btn.dataset.coachSeek) - 2);
+        this.selectTank(report.player.id);
+        this.seek(targetT);
+        this.dom.minimapCanvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+
+    // Bind optional Gemini Deep Coach button & key management
+    const keyInput = document.getElementById('geminiKeyInput');
+    const clearBtn = document.getElementById('clearGeminiKeyBtn');
+    const askBtn = document.getElementById('askGeminiBtn');
+    const outBox = document.getElementById('geminiCoachOutput');
+
+    clearBtn?.addEventListener('click', () => {
+      try {
+        localStorage.removeItem('wot_gemini_api_key');
+      } catch {
+        // Ignore
+      }
+      this._geminiText = '';
+      this._renderCoach();
+    });
+
+    askBtn?.addEventListener('click', async () => {
+      const apiKey = keyInput?.value?.trim() || '';
+      if (apiKey) {
+        try {
+          localStorage.setItem('wot_gemini_api_key', apiKey);
+        } catch {
+          // Ignore
+        }
+      }
+      outBox.hidden = false;
+      outBox.textContent = t('coachGeminiLoading');
+      askBtn.disabled = true;
+      try {
+        const text = await requestGeminiDeepCoach(this.battle, report, apiKey, getLang());
+        this._geminiText = text;
+        outBox.textContent = text;
+      } catch (err) {
+        outBox.textContent = err.message;
+      } finally {
+        askBtn.disabled = false;
+      }
+    });
   }
 
   _renderChartKpis() {

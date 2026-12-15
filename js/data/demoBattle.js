@@ -408,6 +408,55 @@ export function createDemoBattle(scenario = 'prokhorovka') {
 
   const teamHpTimeline = buildTeamHpTimeline(vehicles, duration, 1);
 
+  // Build rich personal telemetry for Demo POV player (Object 277) including realistic SPG hit
+  const pov = vehicles.find((v) => v.isPlayer) || vehicles[0];
+  const enemyArty = enemies.find((v) => v.vehicleClass === 'SPG');
+  const totalTeamDmg = Math.max(
+    1,
+    allies.reduce((s, v) => s + v.stats.damageDealt, 0)
+  );
+  const personalTelemetry = {
+    playerEntityId: pov.id,
+    movingAvgDamage: 2450,
+    damageRating: 78,
+    percentFromTotalTeamDamage: (pov.stats.damageDealt / totalTeamDmg) * 100,
+    percentFromSecondBestDamage: 115,
+    damageReceivedFromInvisibles: isHimm ? 0 : 490,
+    explosionHitsReceived: isHimm ? 1 : 2,
+    directHitsReceived: 5,
+    piercingsReceived: 3,
+    noDamageDirectHitsReceived: 2,
+    potentialDamageReceived: pov.stats.damageReceived + pov.stats.damageBlockedByArmor,
+    sniperDamageDealt: 440,
+    damagedCount: 5,
+    artyDamageReceived: isHimm ? 165 : 385,
+    artyHitsReceived: isHimm ? 1 : 2,
+    artyStunCount: isHimm ? 1 : 2,
+    artyStunDuration: isHimm ? 11.5 : 24.0,
+    tdDamageReceived: 520,
+    enemyInteractions: enemyArty
+      ? [
+          {
+            enemyId: enemyArty.id,
+            tankName: enemyArty.tankName,
+            playerName: enemyArty.name,
+            vehicleClass: 'SPG',
+            damageDealt: 0,
+            damageReceived: isHimm ? 165 : 385,
+            damageBlocked: 0,
+            directHitsReceived: isHimm ? 1 : 2,
+            noDamageHitsReceived: 0,
+            ricochetsReceived: 0,
+            directHitsDealt: 0,
+            piercingsDealt: 0,
+            explosionHits: isHimm ? 1 : 2,
+            critsDealt: 0,
+            killedTarget: false,
+          },
+        ]
+      : [],
+  };
+
   return {
     source: 'demo',
     fileName: isHimm ? 'demo_himmelsdorf.wotreplay' : 'demo_prokhorovka.wotreplay',
@@ -436,6 +485,7 @@ export function createDemoBattle(scenario = 'prokhorovka') {
     baseCaptures,
     chatMessages,
     teamHpTimeline,
+    personalTelemetry,
     diagnostics: {
       fileName: isHimm ? 'demo_himmelsdorf.wotreplay' : 'demo_prokhorovka.wotreplay',
       fileSizeBytes: 0,

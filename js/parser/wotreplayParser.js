@@ -321,7 +321,13 @@ export async function parseWotReplay(inputBuffer, fileName = 'battle.wotreplay')
   }
 
   // Merge rich post-battle stats from block1 if battle finished
-  mergeBlock1Results(vehiclesMap, battleResults, vehicleDetails, block0);
+  const personalTelemetry = mergeBlock1Results(
+    vehiclesMap,
+    battleResults,
+    vehicleDetails,
+    block0,
+    playerEntityId
+  );
 
   // Decrypt & decompress binary packet stream
   const diagnostics = {
@@ -495,12 +501,19 @@ export async function parseWotReplay(inputBuffer, fileName = 'battle.wotreplay')
     baseCaptures,
     chatMessages,
     teamHpTimeline,
+    personalTelemetry,
     diagnostics,
   };
 }
 
-function mergeBlock1Results(vehiclesMap, battleResults, vehicleDetails, block0) {
-  if (!battleResults) return;
+function mergeBlock1Results(
+  vehiclesMap,
+  battleResults,
+  vehicleDetails,
+  block0,
+  playerEntityId
+) {
+  if (!battleResults) return null;
 
   // Map accountDBID -> vehicle entity if needed
   const byAccountId = new Map();
@@ -592,6 +605,95 @@ function mergeBlock1Results(vehiclesMap, battleResults, vehicleDetails, block0) 
       v.killerId = Number(entry.killerID);
     }
   }
+
+  return extractPersonalTelemetry(battleResults, vehiclesMap, playerEntityId);
+}
+
+function extractPersonalTelemetry(battleResults, vehiclesMap, playerEntityId) {
+  const personalObj = battleResults?.personal;
+  if (!personalObj || typeof personalObj !== 'object') return null;
+
+  const entryPair = Object.entries(personalObj).find(
+    ([k, val]) => k !== 'avatar' && val && typeof val === 'object' && 'damageDealt' in val
+  );
+  const p = entryPair ? entryPair[1] : personalObj.avatar || null;
+  if (!p || typeof p !== 'object') return null;
+
+  const enemyInteractions = [];
+  let artyDamageReceived = 0;
+  let artyHitsReceived = 0;
+  let artyStunCount = Number(p.stunNum || 0);
+  let artyStunDuration = Number(p.stunDuration || 0);
+  let tdDamageReceived = 0;
+
+  if (p.details && typeof p.details === 'object') {
+    for (const [rawKey, d] of Object.entries(p.details)) {
+      if (!d || typeof d !== 'object') continue;
+      const m = String(rawKey).match(/(\d+)/);
+      const enemyId = m ? Number(m[1]) : 0;
+      const enemyVeh = vehiclesMap.get(enemyId) || null;
+      const dmgRecv = Number(d.damageReceived || 0);
+      const dmgDealt = Number(d.damageDealt || 0);
+      const dmgBlocked = Number(d.damageBlockedByArmor || 0);
+      const directHitsRecv = Number(d.directHitsReceived || 0);
+      const explHits = Number(d.explosionHits || 0);
+      const stunNum = Number(d.stunNum || 0);
+      const stunDur = Number(d.stunDuration || 0);
+
+      if (enemyVeh?.vehicleClass === 'SPG') {
+        artyDamageReceived += dmgRecv;
+        artyHitsReceived += directHitsRecv + (dmgRecv > 0 && directHitsRecv === 0 ? 1 : 0);
+        if (stunNum > artyStunCount) artyStunCount = stunNum;
+        if (stunDur > artyStunDuration) artyStunDuration = stunDur;
+      } else if (enemyVeh?.vehicleClass === 'AT-SPG') {
+        tdDamageReceived += dmgRecv;
+      }
+
+      if (dmgRecv > 0 || dmgDealt > 0 || dmgBlocked > 0 || directHitsRecv > 0) {
+        enemyInteractions.push({
+          enemyId,
+          tankName: enemyVeh?.tankName || `#${enemyId}`,
+          playerName: enemyVeh?.name || '',
+          vehicleClass: enemyVeh?.vehicleClass || 'mediumTank',
+          damageDealt: dmgDealt,
+          damageReceived: dmgRecv,
+          damageBlocked: dmgBlocked,
+          directHitsReceived: directHitsRecv,
+          noDamageHitsReceived: Number(d.noDamageDirectHitsReceived || 0),
+          ricochetsReceived: Number(d.rickochetsReceived || 0),
+          directHitsDealt: Number(d.directHits || 0),
+          piercingsDealt: Number(d.piercings || 0),
+          explosionHits: explHits,
+          critsDealt: Number(d.crits || 0),
+          killedTarget: Number(d.targetKills || 0) > 0,
+        });
+      }
+    }
+  }
+
+  enemyInteractions.sort((a, b) => b.damageReceived - a.damageReceived);
+
+  return {
+    playerEntityId,
+    movingAvgDamage: Number(p.movingAvgDamage || 0),
+    damageRating: Number(p.damageRating || 0),
+    percentFromTotalTeamDamage: Number(p.percentFromTotalTeamDamage || 0),
+    percentFromSecondBestDamage: Number(p.percentFromSecondBestDamage || 0),
+    damageReceivedFromInvisibles: Number(p.damageReceivedFromInvisibles || 0),
+    explosionHitsReceived: Number(p.explosionHitsReceived || 0),
+    directHitsReceived: Number(p.directHitsReceived || 0),
+    piercingsReceived: Number(p.piercingsReceived || 0),
+    noDamageDirectHitsReceived: Number(p.noDamageDirectHitsReceived || 0),
+    potentialDamageReceived: Number(p.potentialDamageReceived || 0),
+    sniperDamageDealt: Number(p.sniperDamageDealt || 0),
+    damagedCount: Number(p.damaged || 0),
+    artyDamageReceived,
+    artyHitsReceived,
+    artyStunCount,
+    artyStunDuration: Math.round(artyStunDuration * 10) / 10,
+    tdDamageReceived,
+    enemyInteractions,
+  };
 }
 
 function parsePacketStream(stream, vehiclesMap, ctx) {

@@ -23,6 +23,8 @@ import {
   parseWotReplay,
   getBattleStateAt,
 } from '../js/parser/wotreplayParser.js';
+import { createDemoBattle } from '../js/data/demoBattle.js';
+import { evaluateBattleCoach } from '../js/analytics/aiCoach.js';
 
 function hexToBytes(hex) {
   const clean = hex.replace(/\s+/g, '');
@@ -391,4 +393,25 @@ test('Real WoT 2.4.2.0 .wotreplay file decodes positions, yaw, tracers, HP, base
 
   const state600 = getBattleStateAt(battle, 600);
   assert.ok(state600.baseCap[1] > 0 || state600.baseCap[2] > 0);
+
+  // Verify AI Coach evaluation on Real Maus replay
+  const coach = evaluateBattleCoach(battle, 'lt');
+  assert.ok(coach);
+  assert.ok(coach.overallScore >= 8.5 && coach.overallScore <= 9.9);
+  assert.equal(coach.grade, 'S');
+  // Detects Taschenratte 3,255 HP trade & 8 non-penetrating hits in minuses
+  assert.ok(coach.minuses.some((m) => m.title.includes('Taschenratte')));
+  assert.ok(coach.minuses.some((m) => m.title.includes('nepramušti')));
+  // Detects -7,963 HP team deficit & explosion/SPG pressure in external factors
+  assert.ok(coach.externalFactors.some((e) => e.title.includes('7,963') || e.title.includes('7 963') || e.title.includes('-7')));
+  assert.ok(coach.externalFactors.some((e) => e.title.includes('Artilerijos')));
+});
+
+test('AI Coach detects direct artillery HP damage, stun duration, and invisible sniper damage on Demo Prokhorovka', () => {
+  const demo = createDemoBattle('prokhorovka');
+  const coach = evaluateBattleCoach(demo, 'lt');
+  assert.ok(coach);
+  assert.ok(coach.overallScore >= 1 && coach.overallScore <= 10);
+  assert.ok(coach.externalFactors.some((e) => e.title.includes('Artilerijos') && e.title.includes('stun')));
+  assert.ok(coach.externalFactors.some((e) => e.title.includes('neaptiktų')));
 });
