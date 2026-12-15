@@ -253,7 +253,7 @@ export const WOT_MAPS = {
     nameEn: 'Safe Haven',
     nameLt: 'Saugus uostas',
     bounds: box(500),
-    bases: { 1: { x: 290, z: 300 }, 2: { x: -290, z: -300 } },
+    bases: { 1: { x: -355, z: -25 }, 2: { x: 355, z: -25 } },
   },
   '128_last_frontier_v': {
     nameEn: 'Outpost',

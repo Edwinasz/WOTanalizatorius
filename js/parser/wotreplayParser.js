@@ -33,32 +33,43 @@ const TANK_CLASS_PATTERNS = [
   // SPGs (Artillery)
   {
     cls: 'SPG',
-    re: /(G_E|GW_|GWE|Bison|Wespe|Grille(?!_15)|Hummel|M40M43|M53_M55|T92|M12|M44|M37|M7_Priest|S-51|SU-14|212A|Obj261|Object_261|SU-8|SU-5|SU-26|Lorr155|BC155|Bat_Chatillon155|AMX_13F3|ConquerorGC|FV3805|FV207|FV304|Crusader_SP|Sexton|LefH)/i,
+    re: /(G_E|GW_|GWE|Bison|Wespe|Grille(?!_15)|Hummel|M40M43|M53_M55|T92(?!_LT)|M12|M44|M37|M7_Priest|S-51|SU-14|212A|Obj261|Object_261|SU-8|SU-5|SU-26|Lorr155|BC155|Bat_Chatillon155|AMX_13F3|ConquerorGC|FV3805|FV207|FV304|Crusader_SP|Sexton|LefH)/i,
   },
   // Tank Destroyers (AT-SPG)
   {
     cls: 'AT-SPG',
-    re: /(^|[_-])(SU-|ISU-|Obj268|Object_268|Obj263|Object_263|StuG|Jagd|Ferdinand|Waffentrager|Grille_15|Rhm|Nashorn|Sturer|Marder|Hetzer|Dicker|Skorpion|T110E3|T110E4|T95|T30|T28|Hellcat|Wolverine|Jackson|T67|Tortoise|Badger|FV215b_183|FV4005|FV217|Charioteer|Conway|AT_|Foch|AMX_AC|S35_CA|ARL_V39|Strv_103|Strv_S1|UDES_03|Ikv|WZ-113G|WZ-120-1G|Ho-Ri|Minotauro|CC-1|Vipera|Blyskawica|Grom|Kilana|SFAC|DBV|XM57|TS-5|Turtle|GSOR_1008|Ka-Ri|ShPTK|SU-130PM)/i,
+    re: /(^|[_-])(SU-|ISU-|Obj268|Object_268|Obj263|Object_263|StuG|Jagd|Ferdinand|Waffentrager|Grille_15|Rhm(?!_Pzw)|Nashorn|Sturer|Marder|Hetzer|Dicker|Skorpion|T110E3|T110E4|T95|T30|T28|Hellcat|Wolverine|Jackson|T67|Tortoise|Badger|FV215b_183|FV4005|FV217|Executor|Charioteer|Conway|AT_|Foch|AMX_AC|S35_CA|ARL_V39|Strv_103|Strv_S1|UDES_03|Ikv|WZ-113G|WZ-120-1G|Ho[-_]Ri|Minotauro|CC-1|Vipera|Blyskawica|Grom|Kilana|SFAC|DBV|XM57|TS-5|Turtle|GSOR_1008|Ka[-_]Ri|ShPTK|SU-130PM)/i,
   },
   // Light Tanks
   {
     cls: 'lightTank',
-    re: /(^|[_-])(T-100|T100_LT|LTTB|T-54_ltwt|MT-25|LT-432|Even_90|ELC|AMX_13|AMX_12|EBR|Lynx|AMD|Hotchkiss|Panhard|Rhm_Pzw|RU_251|HWK|SP_I_C|VK_28|Luchs|Leopard(?!_1|_PT)|Manticore|GSOR3301|LHMTV|Setter|Cromwell_LT|Sheridan|T49|M41|T71|Chaffee|T37|WZ-132|WZ-131|59-16|Type_64|Type_62|Senlac|Bourrasque_LT|M41D|T92_LT|LKPz|Squall|Selma|Blesk|Tesak)/i,
+    re: /(^|[_-])(T-100|T100_LT|LTTB|T-54_ltwt|MT-25|LT-432|Even_90|ELC|AMX_13(?!F3)|AMX_12|AMX29_Belier|EBR|Lynx|AMD|Hotchkiss|Panhard|Rhm_Pzw|RU_251|HWK|SP_I_C|VK_28|VK1602|Luchs|Manticore|GSOR3301|LHMTV|Setter|Sheridan|T49|M41|T71|Chaffee|T37|WZ-132|WZ-131|59-16|Type_64|Type_62|Senlac|M41D|T92_LT|LKPz|Squall|Selma|Blesk|Tesak)/i,
   },
   // Heavy Tanks
   {
     cls: 'heavyTank',
-    re: /(^|[_-])(IS-|IS_|KV-|KV_|ST-I|ST-II|Obj277|Object_277|Obj279|Object_279|Obj705|Object_705|Obj257|Object_257|Obj703|Object_703|T-10|Maus|E100|E-100|E75|E-75|Tiger|VK_100|VK_45|VK_72|Pz_VII|Lowe|T110E5|M103|T32|T29|T34|T57|M-V-Y|M-VI-Y|M-III-Y|Super_Conqueror|Conqueror|Caernarvon|Churchill|Black_Prince|FV215b(?!_183)|Chieftain|Canopener|AMX_M4|AMX_50|BDR|ARL_44|Somua_SM|50TP|60TP|53TP|45TP|Kranvagn|Emil|Tornvagn|VZ_55|Vz_55|TNH|Skoda_T_56|113|WZ-111|BZ-75|BZ-176|Type_5_Heavy|Type_4_Heavy|O-I|O-Ni|O-Ho|Rinoceronte|Progetto_C50|Bisonte|Concept_1B|AE_Phase|Renegade|Defender|703_II|S_Conqueror|M6|T1_Heavy|Bofors)/i,
+    re: /(^|[_-])(IS-|IS_|KV-|KV_|ST-I|ST-II|KR_1|Obj277|Object_277|Obj279|Object_279|Obj705|Object_705|Obj257|Object_257|Obj703|Object_703|Object_730|T-10|Maus|Taschenratte|E100|E-100|E75|E-75|Tiger|VK_100|VK_45|VK_72|Pz_VII|Lowe|T110E5|M103|T32|T29|T34|T57|Black_Rock|M-V-Y|M-VI-Y|M-III-Y|Super_Conqueror|Conqueror(?!GC)|Caernarvon|Churchill|Black_Prince|FV215b(?!_183)|FV4602|Chieftain|Canopener|AMX_M4|AMX_50|Fauteur|BDR|ARL_44|Somua_SM|50TP|60TP|53TP|45TP|Kranvagn|Emil|Tornvagn|VZ_55|Vz_55|Vz_63|TNH|Skoda_T_56|113|WZ-111|BZ-75|BZ-176|Type_5_Heavy|Type_4_Heavy|O-I|O-Ni|O-Ho|Rinoceronte|Progetto_C50|Bisonte|Concept_1B|AE_Phase|Renegade|Defender|703_II|S_Conqueror|M6|T1_Heavy|Bofors)/i,
   },
 ];
 
-export function inferVehicleClass(vehicleType) {
+export function inferVehicleClass(vehicleType, maxHealth = 0) {
   const raw = String(vehicleType || '');
   for (const { cls, re } of TANK_CLASS_PATTERNS) {
     if (re.test(raw)) return cls;
   }
+  if (Number(maxHealth) >= 2450) return 'heavyTank';
   return 'mediumTank';
 }
+
+const PRETTY_TANK_NAMES = {
+  'G E': 'G.W. E 100',
+  Leopard1: 'Leopard 1',
+  'Object 730 5': 'T-10',
+  'KR 1': 'KR-1',
+  'Vz 55': 'Vz. 55',
+  'Vz 63P': 'Vz. 63P',
+  'Ho Ri 3': 'Ho-Ri 3',
+};
 
 export function formatVehicleName(vehicleType) {
   if (!vehicleType) return 'Unknown';
@@ -67,7 +78,8 @@ export function formatVehicleName(vehicleType) {
   const code = sepIdx >= 0 ? raw.slice(sepIdx + 1) : raw;
   // Strip nation prefixes like R45_, G42_, A69_, F18_, GB81_, Ch19_, J16_, Cz04_, Pl15_, S11_, It08_
   const stripped = code.replace(/^(R|G|A|F|GB|Ch|J|Cz|Pl|S|It)\d+_/i, '');
-  return stripped.replace(/_/g, ' ').trim() || code;
+  const clean = stripped.replace(/_/g, ' ').trim() || code;
+  return PRETTY_TANK_NAMES[clean] || clean;
 }
 
 export function extractNation(vehicleType) {
@@ -276,7 +288,7 @@ export async function parseWotReplay(inputBuffer, fileName = 'battle.wotreplay')
       vehicleType,
       tankName: formatVehicleName(vehicleType),
       nation: extractNation(vehicleType),
-      vehicleClass: v.vehicleClass || inferVehicleClass(vehicleType),
+      vehicleClass: v.vehicleClass || inferVehicleClass(vehicleType, v.maxHealth),
       maxHp: Number(v.maxHealth) || 1500,
       isPlayer: Boolean(isPlayer),
       isPlatoon: Number(v.prebattleID || 0) > 0,
@@ -493,7 +505,7 @@ function mergeBlock1Results(vehiclesMap, battleResults, vehicleDetails, block0) 
           vehicleType,
           tankName: formatVehicleName(vehicleType),
           nation: extractNation(vehicleType),
-          vehicleClass: vd.vehicleClass || inferVehicleClass(vehicleType),
+          vehicleClass: vd.vehicleClass || inferVehicleClass(vehicleType, vd.maxHealth),
           maxHp: Number(vd.maxHealth) || 1500,
           isPlayer: Boolean(block0.playerName && vd.name === block0.playerName),
           isPlatoon: false,

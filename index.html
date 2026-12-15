@@ -24,16 +24,15 @@
           </div>
         </div>
 
-        <!-- Active Battle Metadata Pills -->
+        <!-- Active Battle Metadata (Clean & Minimal) -->
         <div class="battle-meta" id="battleMeta">
           <span class="meta-pill meta-result" id="metaResult">—</span>
-          <span class="meta-pill meta-map" id="metaMap">—</span>
-          <span class="meta-pill meta-score" id="metaScore">15 : 15</span>
-          <span class="meta-pill meta-mode" id="metaMode">—</span>
-          <span class="meta-pill meta-version" id="metaVersion">—</span>
+          <strong class="meta-map-title" id="metaMap">—</strong>
+          <span class="meta-mode-sub" id="metaMode">—</span>
+          <span id="metaScore" hidden>0 : 0</span>
         </div>
 
-        <!-- Header Actions -->
+        <!-- Header Actions (Primary Only + Settings Menu) -->
         <div class="topbar-actions">
           <label class="select-wrap" for="battleSourceSelect">
             <select id="battleSourceSelect" class="control-select" aria-label="Battle source">
@@ -44,27 +43,40 @@
           </label>
 
           <button type="button" id="uploadReplayBtn" class="btn btn-primary">
-            <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
               <path d="M10 2a1 1 0 0 1 .78.38l4 5a1 1 0 1 1-1.56 1.24L11 5.85V14a1 1 0 1 1-2 0V5.85L6.78 8.62a1 1 0 1 1-1.56-1.24l4-5A1 1 0 0 1 10 2ZM3 15a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z" />
             </svg>
             <span data-i18n="uploadReplay">Įkelti .wotreplay</span>
           </button>
           <input type="file" id="replayFileInput" accept=".wotreplay" hidden />
-
-          <button type="button" id="customMapBtn" class="btn btn-ghost" title="Custom minimap PNG/WEBP">
-            <span data-i18n="customMap">Žemėlapio PNG</span>
-          </button>
           <input type="file" id="customMapInput" accept="image/*" hidden />
 
-          <button type="button" id="colorblindBtn" class="btn btn-ghost" aria-pressed="false">
-            <span data-i18n="colorblind">Daltonikų rež.</span>
-          </button>
-
-          <button type="button" id="diagnosticsBtn" class="btn btn-ghost">
-            <span data-i18n="diagnostics">Diagnostika</span>
-          </button>
-
           <button type="button" id="langToggleBtn" class="btn btn-ghost btn-lang">LT / EN</button>
+
+          <details class="menu-dropdown" id="settingsDropdown">
+            <summary class="btn btn-ghost menu-summary">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.53 1.53 0 0 1-2.29.95c-1.37-.83-2.94.74-2.1 2.1.54.88.06 2.04-.95 2.29-1.56.38-1.56 2.6 0 2.98 1.01.25 1.49 1.41.95 2.29-.83 1.37.74 2.94 2.1 2.1.88-.54 2.04-.06 2.29.95.38 1.56 2.6 1.56 2.98 0 .25-1.01 1.41-1.49 2.29-.95 1.37.83 2.94-.74 2.1-2.1-.54-.88-.06-2.04.95-2.29 1.56-.38 1.56-2.6 0-2.98-1.01-.25-1.49-1.41-.95-2.29.83-1.37-.74-2.94-2.1-2.1-.88.54-2.04.06-2.29-.95ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd" />
+              </svg>
+              <span data-i18n="settingsMenu">Nustatymai</span>
+            </summary>
+            <div class="menu-popover menu-popover-right">
+              <button type="button" id="colorblindBtn" class="menu-item" aria-pressed="false">
+                <span data-i18n="colorblind">Daltonikų režimas</span>
+              </button>
+              <button type="button" id="customMapBtn" class="menu-item">
+                <span data-i18n="customMap">Žemėlapio PNG</span>
+              </button>
+              <button type="button" id="diagnosticsBtn" class="menu-item">
+                <span data-i18n="diagnostics">Paketų diagnostika</span>
+              </button>
+              <div class="menu-divider"></div>
+              <div class="menu-meta-note">
+                <span id="metaVersion">WoT —</span>
+                <span data-i18n="shortcutsHint">Space • ←/→ • T • V • H • R</span>
+              </div>
+            </div>
+          </details>
         </div>
       </header>
 
@@ -108,66 +120,82 @@
 
         <!-- Center Stage: 2D Minimap + Controls -->
         <section class="stage-panel">
-          <!-- Stage Toolbar -->
+          <!-- Single Clean Minimap Control Bar -->
           <div class="stage-toolbar">
             <div class="stage-toolbar-group">
-              <span class="status-badge" id="mapStatusBadge" data-i18n="mapFallback">Taktinis tinklelis</span>
-              <span class="coord-readout" id="coordReadout">E5 • 0, 0</span>
+              <select id="trailsSelect" class="layer-select" aria-label="Movement trails">
+                <option value="off" data-i18n="trails_off">Pėdsakai: Išj.</option>
+                <option value="recent" data-i18n="trails_recent">Pėdsakai: 30 s</option>
+                <option value="selected" data-i18n="trails_selected">Pėdsakai: Pasirinktas</option>
+                <option value="full" data-i18n="trails_full">Pėdsakai: Visi</option>
+              </select>
+
+              <select id="heatmapSelect" class="layer-select" aria-label="Heatmap mode">
+                <option value="off" data-i18n="heatmap_off">Heatmap: Išj.</option>
+                <option value="positions" data-i18n="heatmap_positions">Heatmap: Pozicijos</option>
+                <option value="deaths" data-i18n="heatmap_deaths">Heatmap: Mirtys</option>
+                <option value="combat" data-i18n="heatmap_combat">Heatmap: Kovos</option>
+              </select>
+
+              <select id="heatmapFilterSelect" class="layer-select" aria-label="Heatmap team filter" hidden>
+                <option value="all" data-i18n="hmFilter_all">Visi</option>
+                <option value="allies" data-i18n="hmFilter_allies">Sąjungininkai</option>
+                <option value="enemies" data-i18n="hmFilter_enemies">Priešai</option>
+                <option value="selected" data-i18n="hmFilter_selected">Pasirinktas</option>
+              </select>
+
+              <button type="button" id="toggleViewCirclesBtn" class="chip" aria-pressed="false" data-i18n="viewCirclesLabel">
+                445m / 564m
+              </button>
             </div>
 
             <div class="stage-toolbar-group">
-              <button type="button" id="toggleGridBtn" class="chip chip-active" aria-pressed="true" data-i18n="gridLabel">
-                Tinklelis
-              </button>
-              <button type="button" id="toggleLabelsBtn" class="chip chip-active" aria-pressed="true" data-i18n="labelsLabel">
-                Pavadinimai
-              </button>
-              <button type="button" id="zoomOutBtn" class="chip" title="Zoom out">−</button>
-              <button type="button" id="zoomResetBtn" class="chip" title="Reset zoom (R)">1.0×</button>
-              <button type="button" id="zoomInBtn" class="chip" title="Zoom in">+</button>
+              <details class="menu-dropdown" id="layersDropdown">
+                <summary class="chip menu-summary">
+                  <span data-i18n="layersMenu">Sluoksniai</span> ▾
+                </summary>
+                <div class="menu-popover menu-popover-right">
+                  <button type="button" id="toggleGridBtn" class="menu-item is-checked" aria-pressed="true" data-i18n="gridLabel">
+                    Tinklelis
+                  </button>
+                  <button type="button" id="toggleLabelsBtn" class="menu-item is-checked" aria-pressed="true" data-i18n="smartLabels">
+                    Išmanūs pavadinimai
+                  </button>
+                  <button type="button" id="toggleTracersBtn" class="menu-item is-checked" aria-pressed="true" data-i18n="tracersLabel">
+                    Šūviai
+                  </button>
+                  <button type="button" id="toggleGhostsBtn" class="menu-item is-checked" aria-pressed="true" data-i18n="ghostsLabel">
+                    Paskutinė žin.
+                  </button>
+                  <button type="button" id="toggleDeadBtn" class="menu-item is-checked" aria-pressed="true" data-i18n="deadLabel">
+                    Žuvę
+                  </button>
+                  <div class="menu-divider"></div>
+                  <div class="menu-meta-note">
+                    <span class="status-badge" id="mapStatusBadge" data-i18n="mapFallback">Taktinis tinklelis</span>
+                  </div>
+                </div>
+              </details>
             </div>
           </div>
 
-          <!-- Tactical Analysis Layers Bar (Phase 3) -->
-          <div class="layers-toolbar" aria-label="Tactical analysis layers">
-            <select id="trailsSelect" class="layer-select" aria-label="Movement trails">
-              <option value="off" data-i18n="trails_off">Pėdsakai: Išj.</option>
-              <option value="recent" data-i18n="trails_recent">Pėdsakai: 30 s</option>
-              <option value="selected" data-i18n="trails_selected">Pėdsakai: Pasirinktas</option>
-              <option value="full" data-i18n="trails_full">Pėdsakai: Visi</option>
-            </select>
-
-            <select id="heatmapSelect" class="layer-select" aria-label="Heatmap mode">
-              <option value="off" data-i18n="heatmap_off">Heatmap: Išj.</option>
-              <option value="positions" data-i18n="heatmap_positions">Heatmap: Pozicijos</option>
-              <option value="deaths" data-i18n="heatmap_deaths">Heatmap: Mirtys</option>
-              <option value="combat" data-i18n="heatmap_combat">Heatmap: Kovos</option>
-            </select>
-
-            <select id="heatmapFilterSelect" class="layer-select" aria-label="Heatmap team filter" hidden>
-              <option value="all" data-i18n="hmFilter_all">Visi</option>
-              <option value="allies" data-i18n="hmFilter_allies">Sąjungininkai</option>
-              <option value="enemies" data-i18n="hmFilter_enemies">Priešai</option>
-              <option value="selected" data-i18n="hmFilter_selected">Pasirinktas</option>
-            </select>
-
-            <button type="button" id="toggleViewCirclesBtn" class="chip" aria-pressed="false" data-i18n="viewCirclesLabel">
-              445m / 564m
-            </button>
-            <button type="button" id="toggleTracersBtn" class="chip chip-active" aria-pressed="true" data-i18n="tracersLabel">
-              Šūviai
-            </button>
-            <button type="button" id="toggleGhostsBtn" class="chip chip-active" aria-pressed="true" data-i18n="ghostsLabel">
-              Paskutinė žin.
-            </button>
-            <button type="button" id="toggleDeadBtn" class="chip chip-active" aria-pressed="true" data-i18n="deadLabel">
-              Žuvę
-            </button>
-          </div>
-
-          <!-- Square Responsive Minimap Viewport -->
+          <!-- Square Responsive Minimap Viewport with Subtle HUD Overlays -->
           <div class="minimap-frame" id="minimapFrame">
             <canvas id="minimapCanvas" aria-label="2D World of Tanks tactical minimap"></canvas>
+
+            <!-- Top-left Grid Coordinate Pill -->
+            <span class="hud-coord" id="coordReadout">E5</span>
+
+            <!-- Top-center Authentic WoT Base Capture HUD (only visible during active base cap) -->
+            <div class="hud-base-cap" id="baseCaptureHud" hidden></div>
+
+            <!-- Bottom-right Floating Zoom Capsule -->
+            <div class="hud-zoom">
+              <button type="button" id="zoomOutBtn" class="hud-zoom-btn" title="Zoom out">−</button>
+              <button type="button" id="zoomResetBtn" class="hud-zoom-btn hud-zoom-val" title="Reset zoom (R)">1.0×</button>
+              <button type="button" id="zoomInBtn" class="hud-zoom-btn" title="Zoom in">+</button>
+            </div>
+
             <div class="map-tooltip" id="mapTooltip" hidden></div>
             <div class="loading-banner" id="loadingBanner" hidden>
               <span class="spinner" aria-hidden="true"></span>
@@ -230,14 +258,11 @@
               />
             </div>
 
-            <!-- Quick Selected Tank Strip + Keyboard Hint -->
+            <!-- Quick Selected Tank Strip (Clean & Uncluttered) -->
             <div class="stage-footer">
               <div class="selected-strip" id="selectedTankStrip">
                 <span data-i18n="noTankSelected">Pasirinkite tanką žemėlapyje arba sąraše</span>
               </div>
-              <span class="shortcuts-hint" data-i18n="shortcutsHint">
-                Space: Groti/Pauzė • ←/→: ±5s • Ratukas: Priartinti • R: 100%
-              </span>
             </div>
           </div>
         </section>

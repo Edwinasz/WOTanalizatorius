@@ -22,21 +22,38 @@ const CLASS_ORDER = {
   SPG: 4,
 };
 
+let svgClipCounter = 0;
+
 function classSvgIcon(cls, color) {
   if (cls === 'SPG') {
     return `<svg viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="3" width="10" height="10" fill="${color}" stroke="#090d16" stroke-width="1.2"/></svg>`;
   }
   if (cls === 'AT-SPG') {
-    return `<svg viewBox="0 0 16 16" width="13" height="13"><polygon points="8,14 2,3 14,3" fill="${color}" stroke="#090d16" stroke-width="1.2"/></svg>`;
+    return `<svg viewBox="0 0 16 16" width="14" height="14"><polygon points="8,14.5 1.5,2.8 14.5,2.8" fill="${color}" stroke="#090d16" stroke-width="1.2"/></svg>`;
   }
   if (cls === 'heavyTank') {
-    return `<svg viewBox="0 0 16 16" width="14" height="14"><polygon points="8,1 15,8 8,15 1,8" fill="${color}" stroke="#090d16" stroke-width="1.2"/><line x1="4" y1="6.3" x2="12" y2="6.3" stroke="#090d16" stroke-width="1.3"/><line x1="4" y1="9.7" x2="12" y2="9.7" stroke="#090d16" stroke-width="1.3"/></svg>`;
+    const cid = `htc_${++svgClipCounter}`;
+    return `<svg viewBox="0 0 16 16" width="14" height="14">
+      <defs><clipPath id="${cid}"><polygon points="8,1 14.6,8 8,15 1.4,8"/></clipPath></defs>
+      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="${color}"/>
+      <g clip-path="url(#${cid})" stroke="#090d16" stroke-width="1.45">
+        <line x1="1.5" y1="10.2" x2="10.2" y2="1.5"/>
+        <line x1="5.8" y1="14.5" x2="14.5" y2="5.8"/>
+      </g>
+      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="none" stroke="#090d16" stroke-width="1.15"/>
+    </svg>`;
   }
   if (cls === 'mediumTank') {
-    return `<svg viewBox="0 0 16 16" width="14" height="14"><polygon points="8,1 15,8 8,15 1,8" fill="${color}" stroke="#090d16" stroke-width="1.2"/><line x1="3.5" y1="8" x2="12.5" y2="8" stroke="#090d16" stroke-width="1.4"/></svg>`;
+    const cid = `mtc_${++svgClipCounter}`;
+    return `<svg viewBox="0 0 16 16" width="14" height="14">
+      <defs><clipPath id="${cid}"><polygon points="8,1 14.6,8 8,15 1.4,8"/></clipPath></defs>
+      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="${color}"/>
+      <line x1="2.2" y1="13.8" x2="13.8" y2="2.2" clip-path="url(#${cid})" stroke="#090d16" stroke-width="1.55"/>
+      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="none" stroke="#090d16" stroke-width="1.15"/>
+    </svg>`;
   }
-  // Light tank diamond
-  return `<svg viewBox="0 0 16 16" width="14" height="14"><polygon points="8,1 15,8 8,15 1,8" fill="${color}" stroke="#090d16" stroke-width="1.2"/></svg>`;
+  // Light tank solid diamond
+  return `<svg viewBox="0 0 16 16" width="14" height="14"><polygon points="8,1 14.6,8 8,15 1.4,8" fill="${color}" stroke="#090d16" stroke-width="1.2"/></svg>`;
 }
 
 function formatTime(sec) {
@@ -117,6 +134,9 @@ class AppController {
 
       mapStatusBadge: document.getElementById('mapStatusBadge'),
       coordReadout: document.getElementById('coordReadout'),
+      baseCaptureHud: document.getElementById('baseCaptureHud'),
+      settingsDropdown: document.getElementById('settingsDropdown'),
+      layersDropdown: document.getElementById('layersDropdown'),
       toggleGridBtn: document.getElementById('toggleGridBtn'),
       toggleLabelsBtn: document.getElementById('toggleLabelsBtn'),
       zoomOutBtn: document.getElementById('zoomOutBtn'),
@@ -339,19 +359,32 @@ class AppController {
       this._renderScoreboard();
     });
 
+    // Close dropdown popovers on outside click
+    document.addEventListener('click', (e) => {
+      for (const dd of [this.dom.settingsDropdown, this.dom.layersDropdown]) {
+        if (dd?.open && !dd.contains(e.target)) {
+          dd.open = false;
+        }
+      }
+    });
+
     // Stage toolbar toggles & zoom
+    const syncMenuToggle = (btn, active) => {
+      btn.classList.toggle('chip-active', active);
+      btn.classList.toggle('is-checked', active);
+      btn.setAttribute('aria-pressed', String(active));
+    };
+
     this.dom.toggleGridBtn.addEventListener('click', () => {
       const active = !this.renderer.options.showGrid;
       this.renderer.setOptions({ showGrid: active });
-      this.dom.toggleGridBtn.classList.toggle('chip-active', active);
-      this.dom.toggleGridBtn.setAttribute('aria-pressed', String(active));
+      syncMenuToggle(this.dom.toggleGridBtn, active);
     });
 
     this.dom.toggleLabelsBtn.addEventListener('click', () => {
       const active = !this.renderer.options.showLabels;
       this.renderer.setOptions({ showLabels: active });
-      this.dom.toggleLabelsBtn.classList.toggle('chip-active', active);
-      this.dom.toggleLabelsBtn.setAttribute('aria-pressed', String(active));
+      syncMenuToggle(this.dom.toggleLabelsBtn, active);
     });
 
     // Phase 3 Tactical Layer Controls
@@ -374,22 +407,19 @@ class AppController {
     this.dom.toggleTracersBtn.addEventListener('click', () => {
       const active = !this.renderer.options.showTracers;
       this.renderer.setOptions({ showTracers: active });
-      this.dom.toggleTracersBtn.classList.toggle('chip-active', active);
-      this.dom.toggleTracersBtn.setAttribute('aria-pressed', String(active));
+      syncMenuToggle(this.dom.toggleTracersBtn, active);
     });
 
     this.dom.toggleGhostsBtn.addEventListener('click', () => {
       const active = !this.renderer.options.showGhosts;
       this.renderer.setOptions({ showGhosts: active });
-      this.dom.toggleGhostsBtn.classList.toggle('chip-active', active);
-      this.dom.toggleGhostsBtn.setAttribute('aria-pressed', String(active));
+      syncMenuToggle(this.dom.toggleGhostsBtn, active);
     });
 
     this.dom.toggleDeadBtn.addEventListener('click', () => {
       const active = !this.renderer.options.showDead;
       this.renderer.setOptions({ showDead: active });
-      this.dom.toggleDeadBtn.classList.toggle('chip-active', active);
-      this.dom.toggleDeadBtn.setAttribute('aria-pressed', String(active));
+      syncMenuToggle(this.dom.toggleDeadBtn, active);
     });
 
     this.dom.zoomInBtn.addEventListener('click', () => {
@@ -637,11 +667,12 @@ class AppController {
             <span class="roster-tank">${escapeHtml(v.tankName)}</span>
             ${v.isPlayer ? `<span class="tag-you">${escapeHtml(t('you'))}</span>` : ''}
           </div>
-          <span class="roster-player">${escapeHtml(v.name)}${v.clan ? ` [${escapeHtml(v.clan)}]` : ''}</span>
+          <span class="roster-player">${escapeHtml(v.name)}</span>
         </div>
         <div class="roster-right">
+          <span class="roster-kills"></span>
           <span class="roster-hp">${v.maxHp}</span>
-          <span class="roster-sub"></span>
+          ${!isAlly ? '<span class="spot-dot is-hidden"></span>' : ''}
         </div>
       `;
 
@@ -651,7 +682,8 @@ class AppController {
         li,
         hpBg: li.querySelector('.roster-hp-bg'),
         hpText: li.querySelector('.roster-hp'),
-        subText: li.querySelector('.roster-sub'),
+        killsEl: li.querySelector('.roster-kills'),
+        spotDot: li.querySelector('.spot-dot'),
       });
       return li;
     };
@@ -771,24 +803,70 @@ class AppController {
     this.dom.hpDeltaPill.style.color =
       diff > 0 ? 'var(--ally)' : diff < 0 ? 'var(--enemy)' : 'var(--text-primary)';
 
-    // 3. Update rosters
+    // 3. Update rosters (clean minimal telemetry)
     for (const tk of state.tanks) {
       const node = this._rosterNodes.get(tk.id);
       if (!node) continue;
       const pct = tk.maxHp > 0 ? Math.max(0, Math.min(100, (tk.hp / tk.maxHp) * 100)) : 0;
       node.hpBg.style.width = `${pct}%`;
-      node.hpText.textContent = tk.alive ? String(tk.hp) : '0';
+      node.hpText.innerHTML = tk.alive
+        ? String(tk.hp)
+        : '<span class="roster-dead-mark">✕</span>';
 
       node.li.classList.toggle('is-dead', !tk.alive);
       node.li.classList.toggle('is-selected', tk.id === this.selectedTankId);
       node.li.classList.toggle('is-unspotted', tk.alive && !tk.spotted);
 
-      const parts = [];
-      if (tk.kills > 0) parts.push(`<span class="kill-pip">★${tk.kills}</span>`);
-      if (!tk.alive) parts.push(escapeHtml(t('destroyed')));
-      else if (!tk.spotted && !tk.isAlly) parts.push(escapeHtml(tk.hasPosition ? t('lastKnown') : t('unspotted')));
-      else if (tk.vehicle.stats.damageDealt > 0) parts.push(`${tk.vehicle.stats.damageDealt} ${escapeHtml(t('dmgShort'))}`);
-      node.subText.innerHTML = parts.join(' · ');
+      node.killsEl.innerHTML =
+        tk.kills > 0 ? `<span class="kill-pip">★${tk.kills}</span>` : '';
+
+      if (node.spotDot) {
+        if (!tk.alive) {
+          node.spotDot.style.visibility = 'hidden';
+        } else {
+          node.spotDot.style.visibility = 'visible';
+          node.spotDot.className = `spot-dot ${
+            tk.spotted ? 'is-live' : tk.hasPosition ? 'is-ghost' : 'is-hidden'
+          }`;
+          node.spotDot.title = tk.spotted
+            ? ''
+            : tk.hasPosition
+              ? t('lastKnown')
+              : t('unspotted');
+        }
+      }
+    }
+
+    // 3b. Authentic WoT Live Base Capture HUD (visible only when a base is actively being captured)
+    const playerTeam = this.battle.meta.playerTeam || 1;
+    const enemyTeam = playerTeam === 1 ? 2 : 1;
+    const allyBaseCap = state.baseCap?.[playerTeam] || 0;
+    const enemyBaseCap = state.baseCap?.[enemyTeam] || 0;
+    if (allyBaseCap > 0 || enemyBaseCap > 0) {
+      const rows = [];
+      const flagSvg = `<svg viewBox="0 0 14 14" width="12" height="12" fill="currentColor" style="vertical-align:-1px;margin-right:4px"><path d="M3 2v10M3 2.5l8 2.2-8 2.3V2.5z" stroke="currentColor" stroke-width="1.3"/></svg>`;
+      if (enemyBaseCap > 0) {
+        rows.push(`
+          <div class="hud-cap-row" style="color:var(--ally)">
+            <span>${flagSvg}${escapeHtml(t('baseCapEnemy'))}</span>
+            <span>${Math.round(enemyBaseCap)}%</span>
+          </div>
+          <div class="hud-cap-track"><div class="hud-cap-fill" style="width:${Math.min(100, enemyBaseCap)}%;background:var(--ally)"></div></div>
+        `);
+      }
+      if (allyBaseCap > 0) {
+        rows.push(`
+          <div class="hud-cap-row" style="color:var(--enemy)">
+            <span>${flagSvg}${escapeHtml(t('baseCapAlly'))}</span>
+            <span>${Math.round(allyBaseCap)}%</span>
+          </div>
+          <div class="hud-cap-track"><div class="hud-cap-fill" style="width:${Math.min(100, allyBaseCap)}%;background:var(--enemy)"></div></div>
+        `);
+      }
+      this.dom.baseCaptureHud.innerHTML = rows.join('');
+      this.dom.baseCaptureHud.hidden = false;
+    } else {
+      this.dom.baseCaptureHud.hidden = true;
     }
 
     // 4. Update selected tank quick strip
@@ -1227,7 +1305,7 @@ class AppController {
       this.dom.mapTooltip.hidden = true;
       return;
     }
-    this.dom.coordReadout.textContent = `${info.grid} • ${info.worldX}, ${info.worldZ}`;
+    this.dom.coordReadout.textContent = info.grid;
 
     if (!info.tank) {
       this.dom.mapTooltip.hidden = true;

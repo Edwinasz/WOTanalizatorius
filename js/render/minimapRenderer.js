@@ -431,16 +431,18 @@ export class MinimapRenderer {
       this._drawRecentShots(ctx, state, palette);
     }
 
-    // 5. Tanks (dead first, then ghosts, then alive, then selected/player on top)
+    // 5. Tanks (draw icons bottom-to-top, then smart anti-overlap labels top-to-bottom)
     this._screenPositions = [];
     const sortedTanks = [...state.tanks].sort((a, b) => {
       const score = (tk) =>
         (tk.id === this.selectedTankId ? 100 : 0) +
-        (tk.vehicle.isPlayer ? 50 : 0) +
+        (tk.vehicle.isPlayer ? 60 : 0) +
+        (tk.id === this.hoveredTankId ? 40 : 0) +
         (tk.alive ? (tk.spotted ? 20 : 10) : 0);
       return score(a) - score(b);
     });
 
+    const visibleItems = [];
     for (const tk of sortedTanks) {
       if (!tk.hasPosition || tk.x === null || tk.z === null) continue;
       if (!tk.alive && !this.options.showDead) continue;
@@ -449,8 +451,15 @@ export class MinimapRenderer {
       const { sx, sy } = this._worldToCanvas(tk.x, tk.z);
       if (sx < -40 || sy < -40 || sx > size + 40 || sy > size + 40) continue;
 
-      this._screenPositions.push({ id: tk.id, sx, sy, state: tk });
+      const entry = { id: tk.id, sx, sy, state: tk };
+      this._screenPositions.push(entry);
+      visibleItems.push(entry);
       this._drawTank(ctx, tk, sx, sy, palette);
+    }
+
+    // 6. Smart anti-overlap labels (highest priority first so Player/Selected always win)
+    if (this.options.showLabels) {
+      this._drawSmartLabels(ctx, visibleItems, size);
     }
 
     ctx.restore();
@@ -683,7 +692,9 @@ export class MinimapRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
 
-    for (const c of circles) {
+    const angles = [-Math.PI / 2, -Math.PI / 2 + 0.58, -Math.PI / 2 - 0.58, 0.18];
+
+    circles.forEach((c, idx) => {
       const r = c.meters * pxPerMeter;
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
@@ -698,18 +709,26 @@ export class MinimapRenderer {
         ctx.fill();
       }
 
-      // Label at top (or bottom if near top border) of ring
+      // Staggered angle pill label (flips to opposite side if outside viewport)
       if (r >= 18) {
-        const labelY = sy - r > 16 ? sy - r - 2 : sy + r + 11;
-        if (labelY > 10 && labelY < this.cssSize - 4 && sx > 24 && sx < this.cssSize - 24) {
+        let ang = angles[idx % angles.length];
+        let lx = sx + Math.cos(ang) * r;
+        let ly = sy + Math.sin(ang) * r;
+        if (lx < 28 || lx > this.cssSize - 28 || ly < 16 || ly > this.cssSize - 12) {
+          ang += Math.PI;
+          lx = sx + Math.cos(ang) * r;
+          ly = sy + Math.sin(ang) * r;
+        }
+        if (lx >= 24 && lx <= this.cssSize - 24 && ly >= 14 && ly <= this.cssSize - 8) {
           ctx.setLineDash([]);
-          ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
-          ctx.fillText(c.label, sx + 0.8, labelY + 0.8);
+          const tw = ctx.measureText(c.label).width + 8;
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.86)';
+          ctx.fillRect(lx - tw / 2, ly - 11, tw, 13);
           ctx.fillStyle = c.color;
-          ctx.fillText(c.label, sx, labelY);
+          ctx.fillText(c.label, lx, ly);
         }
       }
-    }
+    });
 
     ctx.restore();
   }
@@ -802,6 +821,11 @@ export class MinimapRenderer {
   }
 
   _drawBases(ctx, state, palette) {
+    // Official HD minimaps already include exact Wargaming base flags & spawn artwork;
+    // only draw vector flag markers on the offline tactical grid fallback so we never
+    // place duplicate or misaligned circles over the HD map texture.
+    if (this.mapImage) return;
+
     const bases = this.battle.map.bases;
     if (!bases) return;
     const playerTeam = this.battle.meta.playerTeam || 1;
@@ -811,51 +835,36 @@ export class MinimapRenderer {
       const isAllyBase = team === playerTeam;
       const color = isAllyBase ? palette.ally : palette.enemy;
       const { sx, sy } = this._worldToCanvas(pos.x, pos.z);
-      const capPct = state.baseCap?.[team] || 0;
 
       ctx.save();
       const radius = 14 * Math.sqrt(this.zoom);
 
-      // Base circle
       ctx.beginPath();
       ctx.arc(sx, sy, radius, 0, Math.PI * 2);
       ctx.fillStyle = isAllyBase
-        ? 'rgba(74, 222, 128, 0.14)'
-        : 'rgba(248, 113, 113, 0.14)';
+        ? 'rgba(74, 222, 128, 0.12)'
+        : 'rgba(248, 113, 113, 0.12)';
       ctx.fill();
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.4;
       ctx.strokeStyle = color;
-      ctx.setLineDash([4, 3]);
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      // Live capture progress arc
-      if (capPct > 0) {
-        ctx.beginPath();
-        ctx.arc(
-          sx,
-          sy,
-          radius + 4,
-          -Math.PI / 2,
-          -Math.PI / 2 + (Math.PI * 2 * Math.min(100, capPct)) / 100
-        );
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-
-        ctx.font = '700 10px ui-monospace, monospace';
-        ctx.fillStyle = '#facc15';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(`${Math.round(capPct)}%`, sx, sy - radius - 5);
-      }
-
-      // Base flag marker
-      ctx.font = '700 10px system-ui, sans-serif';
+      // Authentic pennant flag icon (pole + triangular flag)
+      ctx.strokeStyle = color;
       ctx.fillStyle = color;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(team === 1 ? 'I' : 'II', sx, sy);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sx - 3, sy + 6);
+      ctx.lineTo(sx - 3, sy - 6);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(sx - 3, sy - 6);
+      ctx.lineTo(sx + 6, sy - 3);
+      ctx.lineTo(sx - 3, sy + 0.5);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.restore();
     }
   }
@@ -984,59 +993,126 @@ export class MinimapRenderer {
       ctx.restore();
     }
 
-    // Authentic WoT Tank Class Marker
-    const s = v.isPlayer ? 7.2 : 6.2;
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = '#090d16';
-    ctx.lineWidth = 1.6;
+    // Authentic WoT Tank Class Marker (diagonal cuts for HT & MT)
+    const s = v.isPlayer ? 7.6 : 6.6;
+    ctx.save();
     this._traceClassShape(ctx, v.vehicleClass, s);
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.stroke();
 
-    // Inner stripes for Heavy (2 cuts) & Medium (1 cut)
     if (v.vehicleClass === 'heavyTank') {
+      // Clip inside diamond and carve 2 parallel diagonal '/' dark gaps (3 diagonal bands)
+      ctx.save();
+      this._traceClassShape(ctx, 'heavyTank', s);
+      ctx.clip();
       ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 1.1;
+      ctx.lineWidth = 1.45;
       ctx.beginPath();
-      ctx.moveTo(-s * 0.55, -s * 0.25);
-      ctx.lineTo(s * 0.55, -s * 0.25);
-      ctx.moveTo(-s * 0.55, s * 0.25);
-      ctx.lineTo(s * 0.55, s * 0.25);
+      ctx.moveTo(-s * 0.9, s * 0.32);
+      ctx.lineTo(s * 0.32, -s * 0.9);
+      ctx.moveTo(-s * 0.32, s * 0.9);
+      ctx.lineTo(s * 0.9, -s * 0.32);
       ctx.stroke();
+      ctx.restore();
     } else if (v.vehicleClass === 'mediumTank') {
+      // Clip inside diamond and carve 1 diagonal '/' dark gap (2 diagonal halves)
+      ctx.save();
+      this._traceClassShape(ctx, 'mediumTank', s);
+      ctx.clip();
       ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.55;
       ctx.beginPath();
-      ctx.moveTo(-s * 0.65, 0);
-      ctx.lineTo(s * 0.65, 0);
+      ctx.moveTo(-s * 0.85, s * 0.85);
+      ctx.lineTo(s * 0.85, -s * 0.85);
       ctx.stroke();
+      ctx.restore();
     }
+
+    this._traceClassShape(ctx, v.vehicleClass, s);
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
 
     // Mini HP bar beneath tank icon
     const hpRatio = tk.maxHp > 0 ? Math.max(0, Math.min(1, tk.hp / tk.maxHp)) : 1;
-    const barW = 18;
-    const barH = 2.6;
+    const barW = 16;
+    const barH = 2.4;
     ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
-    ctx.fillRect(-barW / 2, s + 2.5, barW, barH);
+    ctx.fillRect(-barW / 2, s + 2.2, barW, barH);
     ctx.fillStyle = fill;
-    ctx.fillRect(-barW / 2, s + 2.5, barW * hpRatio, barH);
+    ctx.fillRect(-barW / 2, s + 2.2, barW * hpRatio, barH);
 
-    // Tank short label (clamped inside canvas horizontal edges)
-    if (this.options.showLabels && (tk.spotted || isSelected || isHovered || this.zoom >= 1.5)) {
-      ctx.font = v.isPlayer
+    ctx.restore();
+  }
+
+  _drawSmartLabels(ctx, visibleItems, size) {
+    const occupied = [];
+    // Reserve icon boxes first so labels avoid covering high-priority tank icons
+    for (const item of visibleItems) {
+      if (!item.state.alive) continue;
+      occupied.push({
+        x1: item.sx - 7,
+        y1: item.sy - 7,
+        x2: item.sx + 7,
+        y2: item.sy + 9,
+        owner: item.id,
+      });
+    }
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
+    // Iterate highest priority first (reverse of bottom-up draw order)
+    for (let i = visibleItems.length - 1; i >= 0; i--) {
+      const { id, sx, sy, state: tk } = visibleItems[i];
+      if (!tk.alive) continue;
+      const v = tk.vehicle;
+      const isPriority =
+        v.isPlayer || id === this.selectedTankId || id === this.hoveredTankId;
+
+      if (!tk.spotted && !isPriority && this.zoom < 1.8) continue;
+
+      ctx.font = v.isPlayer || isPriority
         ? '700 9.5px system-ui, sans-serif'
         : '600 8.5px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
+
       const label = v.tankName.length > 13 ? v.tankName.slice(0, 12) + '…' : v.tankName;
-      const halfW = ctx.measureText(label).width / 2 + 4;
-      const minDx = halfW - sx;
-      const maxDx = this.cssSize - halfW - sx;
-      const dx = Math.max(minDx, Math.min(maxDx, 0));
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
-      ctx.fillText(label, dx + 0.8, s + 6.8);
-      ctx.fillStyle = v.isPlayer ? '#fef08a' : '#e2e8f0';
-      ctx.fillText(label, dx, s + 6);
+      const textW = ctx.measureText(label).width;
+      const halfW = textW / 2 + 3;
+      const cx = Math.max(halfW + 2, Math.min(size - halfW - 2, sx));
+      const cy = sy + (v.isPlayer ? 13 : 12);
+
+      const box = { x1: cx - halfW, y1: cy - 1, x2: cx + halfW, y2: cy + 11 };
+
+      // Skip non-priority labels if they collide with an already placed label or another tank's icon
+      if (!isPriority) {
+        let collides = false;
+        for (const occ of occupied) {
+          if (occ.owner === id) continue;
+          if (
+            box.x1 < occ.x2 &&
+            box.x2 > occ.x1 &&
+            box.y1 < occ.y2 &&
+            box.y2 > occ.y1
+          ) {
+            collides = true;
+            break;
+          }
+        }
+        if (collides) continue;
+      }
+
+      occupied.push({ ...box, owner: id });
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.9)';
+      ctx.fillText(label, cx + 0.8, cy + 0.8);
+      ctx.fillStyle = v.isPlayer
+        ? '#fef08a'
+        : id === this.selectedTankId
+          ? '#7dd3fc'
+          : '#e2e8f0';
+      ctx.fillText(label, cx, cy);
     }
 
     ctx.restore();
@@ -1045,20 +1121,20 @@ export class MinimapRenderer {
   _traceClassShape(ctx, cls, s) {
     ctx.beginPath();
     if (cls === 'SPG') {
-      // Square
-      ctx.rect(-s * 0.78, -s * 0.78, s * 1.56, s * 1.56);
+      // Square (user-approved)
+      ctx.rect(-s * 0.76, -s * 0.76, s * 1.52, s * 1.52);
     } else if (cls === 'AT-SPG') {
-      // Inverted triangle (TD)
-      ctx.moveTo(0, s);
-      ctx.lineTo(-s * 0.95, -s * 0.82);
-      ctx.lineTo(s * 0.95, -s * 0.82);
+      // Authentic WoT TD crisp wide-top inverted triangle
+      ctx.moveTo(0, s * 0.98);
+      ctx.lineTo(-s * 0.96, -s * 0.74);
+      ctx.lineTo(s * 0.96, -s * 0.74);
       ctx.closePath();
     } else {
-      // Diamond (LT / MT / HT)
-      ctx.moveTo(0, -s);
-      ctx.lineTo(s * 0.95, 0);
-      ctx.lineTo(0, s);
-      ctx.lineTo(-s * 0.95, 0);
+      // Authentic WoT upright diamond (LT / MT / HT)
+      ctx.moveTo(0, -s * 1.04);
+      ctx.lineTo(s * 0.88, 0);
+      ctx.lineTo(0, s * 1.04);
+      ctx.lineTo(-s * 0.88, 0);
       ctx.closePath();
     }
   }
