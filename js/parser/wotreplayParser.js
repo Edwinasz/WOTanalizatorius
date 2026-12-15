@@ -52,13 +52,35 @@ const TANK_CLASS_PATTERNS = [
   },
 ];
 
-export function inferVehicleClass(vehicleType, maxHealth = 0) {
+/** Returns a class if the vehicle code matches a known pattern, otherwise null. */
+export function classifyByName(vehicleType) {
   const raw = String(vehicleType || '');
   for (const { cls, re } of TANK_CLASS_PATTERNS) {
     if (re.test(raw)) return cls;
   }
+  return null;
+}
+
+export function inferVehicleClass(vehicleType, maxHealth = 0) {
+  const byName = classifyByName(vehicleType);
+  if (byName) return byName;
   if (Number(maxHealth) >= 2450) return 'heavyTank';
   return 'mediumTank';
+}
+
+/**
+ * Second-pass fix for vehicles whose name was not recognised. Low HP alone is NOT
+ * enough to call something artillery (tier 1-4 tanks also have 100-900 HP), so we
+ * additionally require that the vehicle barely moved during the whole battle.
+ */
+export function refineGuessedClasses(vehicles) {
+  for (const v of vehicles) {
+    if (classifyByName(v.vehicleType)) continue; // trusted name match
+    if (!(v.maxHp > 0 && v.maxHp <= 900)) continue;
+    const lastDist = v.positions.length ? v.positions[v.positions.length - 1].dist || 0 : 0;
+    const travelled = Math.max(Number(v.stats?.mileage) || 0, lastDist);
+    if (travelled < 400) v.vehicleClass = 'SPG';
+  }
 }
 
 const PRETTY_TANK_NAMES = {
@@ -434,6 +456,7 @@ export async function parseWotReplay(inputBuffer, fileName = 'battle.wotreplay')
   );
 
   const vehicles = Array.from(vehiclesMap.values());
+  refineGuessedClasses(vehicles);
 
   // Auto-orient bases[1] / bases[2] if Team 1 actually spawned closer to bases[2]
   if (mapInfo.bases?.[1] && mapInfo.bases?.[2]) {

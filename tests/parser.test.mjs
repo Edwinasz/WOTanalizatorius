@@ -22,6 +22,8 @@ import {
   deflateZlib,
   parseWotReplay,
   getBattleStateAt,
+  inferVehicleClass,
+  refineGuessedClasses,
 } from '../js/parser/wotreplayParser.js';
 import { createDemoBattle } from '../js/data/demoBattle.js';
 import { evaluateBattleCoach } from '../js/analytics/aiCoach.js';
@@ -405,6 +407,32 @@ test('Real WoT 2.4.2.0 .wotreplay file decodes positions, yaw, tracers, HP, base
   // Detects -7,963 HP team deficit & explosion/SPG pressure in external factors
   assert.ok(coach.externalFactors.some((e) => e.title.includes('7,963') || e.title.includes('7 963') || e.title.includes('-7')));
   assert.ok(coach.externalFactors.some((e) => e.title.includes('Artilerijos')));
+});
+
+test('Unknown-name artillery is classified as SPG only when both low HP and low distance, preserving low-tier tanks', () => {
+  assert.equal(inferVehicleClass('germany:G61_G_E', 500), 'SPG');
+  assert.equal(inferVehicleClass('ussr:R45_IS-7', 2400), 'heavyTank');
+
+  const vehicles = [
+    {
+      vehicleType: 'usa:A999_Brand_New_Arty',
+      maxHp: 520,
+      vehicleClass: inferVehicleClass('usa:A999_Brand_New_Arty', 520),
+      positions: [{ dist: 120 }],
+      stats: { mileage: 120 },
+    },
+    {
+      vehicleType: 'ussr:R999_Tier3_Unknown',
+      maxHp: 380,
+      vehicleClass: inferVehicleClass('ussr:R999_Tier3_Unknown', 380),
+      positions: [{ dist: 1450 }],
+      stats: { mileage: 1450 },
+    },
+  ];
+
+  refineGuessedClasses(vehicles);
+  assert.equal(vehicles[0].vehicleClass, 'SPG');
+  assert.equal(vehicles[1].vehicleClass, 'mediumTank');
 });
 
 test('AI Coach detects direct artillery HP damage, stun duration, and invisible sniper damage on Demo Prokhorovka', () => {
