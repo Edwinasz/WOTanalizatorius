@@ -428,6 +428,24 @@ export async function parseWotReplay(inputBuffer, fileName = 'battle.wotreplay')
   );
 
   const vehicles = Array.from(vehiclesMap.values());
+
+  // Auto-orient bases[1] / bases[2] if Team 1 actually spawned closer to bases[2]
+  if (mapInfo.bases?.[1] && mapInfo.bases?.[2]) {
+    const t1Spawns = vehicles
+      .filter((v) => v.team === 1 && v.positions.length > 0 && v.positions[0].t <= 45)
+      .map((v) => v.positions[0]);
+    if (t1Spawns.length >= 3) {
+      const avgX = t1Spawns.reduce((s, p) => s + p.x, 0) / t1Spawns.length;
+      const avgZ = t1Spawns.reduce((s, p) => s + p.z, 0) / t1Spawns.length;
+      const d1 = Math.hypot(avgX - mapInfo.bases[1].x, avgZ - mapInfo.bases[1].z);
+      const d2 = Math.hypot(avgX - mapInfo.bases[2].x, avgZ - mapInfo.bases[2].z);
+      if (d2 + 80 < d1) {
+        const tmp = mapInfo.bases[1];
+        mapInfo.bases[1] = mapInfo.bases[2];
+        mapInfo.bases[2] = tmp;
+      }
+    }
+  }
   const playerTeam =
     vehicles.find((v) => v.isPlayer)?.team ||
     vehicles.find((v) => v.id === playerEntityId)?.team ||

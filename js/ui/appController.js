@@ -33,27 +33,29 @@ function classSvgIcon(cls, color) {
   }
   if (cls === 'heavyTank') {
     const cid = `htc_${++svgClipCounter}`;
+    // Symmetrical diamond (8,0.8)-(15.2,8)-(8,15.2)-(0.8,8) with 2 '/' cuts at x+y=14.0 and x+y=18.0
+    // producing 3 equal-thickness parallel diagonal bars matching Medium Tank!
     return `<svg viewBox="0 0 16 16" width="14" height="14">
-      <defs><clipPath id="${cid}"><polygon points="8,1 14.6,8 8,15 1.4,8"/></clipPath></defs>
-      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="${color}"/>
-      <g clip-path="url(#${cid})" stroke="#090d16" stroke-width="1.45">
-        <line x1="1.5" y1="10.2" x2="10.2" y2="1.5"/>
-        <line x1="5.8" y1="14.5" x2="14.5" y2="5.8"/>
+      <defs><clipPath id="${cid}"><polygon points="8,0.8 15.2,8 8,15.2 0.8,8"/></clipPath></defs>
+      <polygon points="8,0.8 15.2,8 8,15.2 0.8,8" fill="${color}"/>
+      <g clip-path="url(#${cid})" stroke="#090d16" stroke-width="1.35">
+        <line x1="1" y1="13" x2="13" y2="1"/>
+        <line x1="3" y1="15" x2="15" y2="3"/>
       </g>
-      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="none" stroke="#090d16" stroke-width="1.15"/>
+      <polygon points="8,0.8 15.2,8 8,15.2 0.8,8" fill="none" stroke="#090d16" stroke-width="1.15"/>
     </svg>`;
   }
   if (cls === 'mediumTank') {
     const cid = `mtc_${++svgClipCounter}`;
     return `<svg viewBox="0 0 16 16" width="14" height="14">
-      <defs><clipPath id="${cid}"><polygon points="8,1 14.6,8 8,15 1.4,8"/></clipPath></defs>
-      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="${color}"/>
-      <line x1="2.2" y1="13.8" x2="13.8" y2="2.2" clip-path="url(#${cid})" stroke="#090d16" stroke-width="1.55"/>
-      <polygon points="8,1 14.6,8 8,15 1.4,8" fill="none" stroke="#090d16" stroke-width="1.15"/>
+      <defs><clipPath id="${cid}"><polygon points="8,0.8 15.2,8 8,15.2 0.8,8"/></clipPath></defs>
+      <polygon points="8,0.8 15.2,8 8,15.2 0.8,8" fill="${color}"/>
+      <line x1="1.5" y1="14.5" x2="14.5" y2="1.5" clip-path="url(#${cid})" stroke="#090d16" stroke-width="1.5"/>
+      <polygon points="8,0.8 15.2,8 8,15.2 0.8,8" fill="none" stroke="#090d16" stroke-width="1.15"/>
     </svg>`;
   }
   // Light tank solid diamond
-  return `<svg viewBox="0 0 16 16" width="14" height="14"><polygon points="8,1 14.6,8 8,15 1.4,8" fill="${color}" stroke="#090d16" stroke-width="1.2"/></svg>`;
+  return `<svg viewBox="0 0 16 16" width="14" height="14"><polygon points="8,0.8 15.2,8 8,15.2 0.8,8" fill="${color}" stroke="#090d16" stroke-width="1.2"/></svg>`;
 }
 
 function formatTime(sec) {

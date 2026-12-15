@@ -31,13 +31,14 @@ export const WOT_MAPS = {
     nameEn: 'Himmelsdorf',
     nameLt: 'Himelsdorfas',
     bounds: box(350),
-    bases: { 1: { x: -40, z: -255 }, 2: { x: -40, z: 255 } },
+    bases: { 1: { x: -45, z: -265 }, 2: { x: 45, z: 265 } },
+    encounterBase: { x: -165, z: 5 },
   },
   '05_prohorovka': {
     nameEn: 'Prokhorovka',
     nameLt: 'Prochorovka',
     bounds: box(500),
-    bases: { 1: { x: -65, z: 390 }, 2: { x: -65, z: -390 } },
+    bases: { 1: { x: -65, z: 425 }, 2: { x: -45, z: -425 } },
   },
   '06_ensk': {
     nameEn: 'Ensk',
@@ -253,7 +254,7 @@ export const WOT_MAPS = {
     nameEn: 'Safe Haven',
     nameLt: 'Saugus uostas',
     bounds: box(500),
-    bases: { 1: { x: -355, z: -25 }, 2: { x: 355, z: -25 } },
+    bases: { 1: { x: -368, z: 168 }, 2: { x: 368, z: 168 } },
   },
   '128_last_frontier_v': {
     nameEn: 'Outpost',
@@ -350,10 +351,13 @@ export function resolveMapInfo(mapName, displayName = '', observedCoords = []) {
     nameLt: entry?.nameLt || displayName || entry?.nameEn || key,
     bounds,
     sizeMeters,
-    bases: entry?.bases || {
-      1: { x: 0, z: bounds.maxZ * 0.72 },
-      2: { x: 0, z: bounds.minZ * 0.72 },
-    },
+    bases: entry?.bases
+      ? { 1: { ...entry.bases[1] }, 2: { ...entry.bases[2] } }
+      : {
+          1: { x: 0, z: bounds.maxZ * 0.78 },
+          2: { x: 0, z: bounds.minZ * 0.78 },
+        },
+    encounterBase: entry?.encounterBase ? { ...entry.encounterBase } : null,
     imageUrls: getMapImageUrls(key),
   };
 }

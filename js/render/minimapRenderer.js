@@ -821,52 +821,106 @@ export class MinimapRenderer {
   }
 
   _drawBases(ctx, state, palette) {
-    // Official HD minimaps already include exact Wargaming base flags & spawn artwork;
-    // only draw vector flag markers on the offline tactical grid fallback so we never
-    // place duplicate or misaligned circles over the HD map texture.
-    if (this.mapImage) return;
+    const gameplayId = this.battle.meta.gameplayId || 'ctf';
+    const mapSizeMeters = this.battle.map.sizeMeters || 1000;
+    const pxPerMeter = (this.cssSize * this.zoom) / mapSizeMeters;
+    // Authentic WoT capture circle is ~45m radius in world space
+    const radius = Math.max(14, 45 * pxPerMeter);
+    const playerTeam = this.battle.meta.playerTeam || 1;
+
+    // Encounter mode (single neutral base) if encounterBase is defined
+    if (gameplayId === 'domination' && this.battle.map.encounterBase) {
+      const pos = this.battle.map.encounterBase;
+      const { sx, sy } = this._worldToCanvas(pos.x, pos.z);
+      const capPct = Math.max(state.baseCap?.[1] || 0, state.baseCap?.[2] || 0);
+      this._renderSingleBaseCircle(ctx, sx, sy, radius, '#f8fafc', 'rgba(248, 250, 252, 0.16)', capPct);
+      return;
+    }
 
     const bases = this.battle.map.bases;
     if (!bases) return;
-    const playerTeam = this.battle.meta.playerTeam || 1;
 
     for (const [teamStr, pos] of Object.entries(bases)) {
       const team = Number(teamStr);
       const isAllyBase = team === playerTeam;
       const color = isAllyBase ? palette.ally : palette.enemy;
+      const fill = isAllyBase
+        ? 'rgba(74, 222, 128, 0.16)'
+        : 'rgba(248, 113, 113, 0.16)';
       const { sx, sy } = this._worldToCanvas(pos.x, pos.z);
-
-      ctx.save();
-      const radius = 14 * Math.sqrt(this.zoom);
-
-      ctx.beginPath();
-      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
-      ctx.fillStyle = isAllyBase
-        ? 'rgba(74, 222, 128, 0.12)'
-        : 'rgba(248, 113, 113, 0.12)';
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-
-      // Authentic pennant flag icon (pole + triangular flag)
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(sx - 3, sy + 6);
-      ctx.lineTo(sx - 3, sy - 6);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(sx - 3, sy - 6);
-      ctx.lineTo(sx + 6, sy - 3);
-      ctx.lineTo(sx - 3, sy + 0.5);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.restore();
+      const capPct = state.baseCap?.[team] || 0;
+      this._renderSingleBaseCircle(ctx, sx, sy, radius, color, fill, capPct);
     }
+  }
+
+  _renderSingleBaseCircle(ctx, sx, sy, radius, color, fill, capPct) {
+    ctx.save();
+
+    // Subtle dark halo for crisp contrast over bright HD map terrain
+    ctx.beginPath();
+    ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(9, 13, 22, 0.65)';
+    ctx.stroke();
+
+    // Crisp tactical capture ring
+    ctx.beginPath();
+    ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = color;
+    ctx.setLineDash([5, 3.5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Live capture progress arc around base circle
+    if (capPct > 0) {
+      ctx.beginPath();
+      ctx.arc(
+        sx,
+        sy,
+        radius + 3.5,
+        -Math.PI / 2,
+        -Math.PI / 2 + (Math.PI * 2 * Math.min(100, capPct)) / 100
+      );
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Authentic Pennant Flag icon in center (with dark outline for visibility)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Pole shadow + pole
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(sx - 3, sy + 6.5);
+    ctx.lineTo(sx - 3, sy - 6.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(sx - 3, sy + 6.5);
+    ctx.lineTo(sx - 3, sy - 6.5);
+    ctx.stroke();
+
+    // Pennant flag triangle
+    ctx.beginPath();
+    ctx.moveTo(sx - 2.5, sy - 6.5);
+    ctx.lineTo(sx + 6.5, sy - 3);
+    ctx.lineTo(sx - 2.5, sy + 0.5);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   _drawRecentShots(ctx, state, palette) {
@@ -993,44 +1047,48 @@ export class MinimapRenderer {
       ctx.restore();
     }
 
-    // Authentic WoT Tank Class Marker (diagonal cuts for HT & MT)
-    const s = v.isPlayer ? 7.6 : 6.6;
+    // Authentic WoT Tank Class Marker (3 equal parallel diagonal bars for HT, 2 for MT)
+    const s = v.isPlayer ? 8.0 : 7.0;
     ctx.save();
     this._traceClassShape(ctx, v.vehicleClass, s);
     ctx.fillStyle = fill;
     ctx.fill();
 
     if (v.vehicleClass === 'heavyTank') {
-      // Clip inside diamond and carve 2 parallel diagonal '/' dark gaps (3 diagonal bands)
+      // Clip inside diamond and carve 2 parallel diagonal '/' cuts at x + y = ±0.28*s
+      // dividing the inner diamond into 3 equal-thickness parallel diagonal bars!
+      const off = s * 0.28;
       ctx.save();
       this._traceClassShape(ctx, 'heavyTank', s);
       ctx.clip();
       ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 1.45;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.moveTo(-s * 0.9, s * 0.32);
-      ctx.lineTo(s * 0.32, -s * 0.9);
-      ctx.moveTo(-s * 0.32, s * 0.9);
-      ctx.lineTo(s * 0.9, -s * 0.32);
+      // Cut 1: x + y = -off
+      ctx.moveTo(-s, s - off);
+      ctx.lineTo(s - off, -s);
+      // Cut 2: x + y = +off
+      ctx.moveTo(-s + off, s);
+      ctx.lineTo(s, -s + off);
       ctx.stroke();
       ctx.restore();
     } else if (v.vehicleClass === 'mediumTank') {
-      // Clip inside diamond and carve 1 diagonal '/' dark gap (2 diagonal halves)
+      // Clip inside diamond and carve 1 diagonal '/' dark gap (2 equal diagonal bars)
       ctx.save();
       this._traceClassShape(ctx, 'mediumTank', s);
       ctx.clip();
       ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 1.55;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(-s * 0.85, s * 0.85);
-      ctx.lineTo(s * 0.85, -s * 0.85);
+      ctx.moveTo(-s, s);
+      ctx.lineTo(s, -s);
       ctx.stroke();
       ctx.restore();
     }
 
     this._traceClassShape(ctx, v.vehicleClass, s);
     ctx.strokeStyle = '#090d16';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.45;
     ctx.stroke();
     ctx.restore();
 
@@ -1130,11 +1188,11 @@ export class MinimapRenderer {
       ctx.lineTo(s * 0.96, -s * 0.74);
       ctx.closePath();
     } else {
-      // Authentic WoT upright diamond (LT / MT / HT)
-      ctx.moveTo(0, -s * 1.04);
-      ctx.lineTo(s * 0.88, 0);
-      ctx.lineTo(0, s * 1.04);
-      ctx.lineTo(-s * 0.88, 0);
+      // Symmetrical rotated square / diamond (gives equal parallel bars on '/' cuts!)
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s, 0);
+      ctx.lineTo(0, s);
+      ctx.lineTo(-s, 0);
       ctx.closePath();
     }
   }
