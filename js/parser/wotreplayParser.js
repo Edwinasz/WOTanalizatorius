@@ -127,16 +127,28 @@ export async function inflateZlib(zlibBytes) {
         }
       }
     } catch (err) {
-      // Ignore trailing-bytes error if we already inflated substantial packet data
+      // Ignore trailing Blowfish padding error once stream data has been inflated
       if (totalLen === 0) throw err;
     }
   })();
 
+  // Stream in 32 KB chunks and feed the final 16 bytes byte-by-byte so Chromium's
+  // DecompressionStream flushes 100% of the zlib payload before encountering any
+  // trailing Blowfish 8-byte alignment padding bytes.
+  const CHUNK_SIZE = 32768;
+  const tailStart = Math.max(0, input.byteLength - 16);
+
   try {
-    await writer.write(input);
+    for (let off = 0; off < tailStart; off += CHUNK_SIZE) {
+      const end = Math.min(tailStart, off + CHUNK_SIZE);
+      await writer.write(input.subarray(off, end));
+    }
+    for (let off = tailStart; off < input.byteLength; off++) {
+      await writer.write(input.subarray(off, off + 1));
+    }
     await writer.close();
   } catch {
-    // Trailing Blowfish padding after zlib EOF can make close() reject; ignore if chunks exist
+    // Trailing Blowfish padding after zlib Z_STREAM_END triggers an expected write/close error
   }
 
   await readPromise;
