@@ -1004,6 +1004,538 @@ input:focus-visible {
   color: #fecaca;
 }
 
+/* ==========================================================================
+   Phase 4: Bottom Tabbed Analytics Deck & Native Diagnostics Dialog
+   ========================================================================== */
+
+.analytics-deck {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.analytics-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.tab-btn {
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.tab-btn.is-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab-panel {
+  padding: 12px 14px 14px;
+}
+
+.analytics-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.subbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.seg-group {
+  display: inline-flex;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.seg-btn.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  color: var(--accent);
+}
+
+.muted-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Tab 1: Charts */
+.chart-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-chip {
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kpi-chip strong {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+.chart-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 230px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+#teamChartCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+.chart-tooltip {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  background: rgba(11, 15, 23, 0.96);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  min-width: 165px;
+}
+
+.chart-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+/* Tab 2: Tank Inspector */
+.inspector-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.inspector-header-card {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspector-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector-tank-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.inspector-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.inspector-spark-wrap {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}
+
+.inspector-spark-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+  display: block;
+}
+
+#tankSparklineCanvas {
+  width: 100%;
+  height: 76px;
+  display: block;
+  cursor: pointer;
+}
+
+.inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 8px;
+}
+
+.stat-card {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.stat-card-value {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.stat-card-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Tab 3: Events & Chat Feed */
+.events-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.event-row {
+  display: grid;
+  grid-template-columns: 54px 72px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.15s ease;
+}
+
+.event-row:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.event-row.is-future {
+  opacity: 0.52;
+}
+
+.event-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.event-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.event-badge-kill {
+  background: var(--enemy-bg);
+  color: var(--enemy);
+  border: 1px solid var(--enemy-border);
+}
+
+.event-badge-chat {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.event-badge-cap {
+  background: rgba(250, 204, 21, 0.14);
+  color: var(--player);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+}
+
+.event-text {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+/* Tab 4: Sortable Post-Battle Scoreboard */
+.personal-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.scoreboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.scoreboard-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.scoreboard-table th:hover {
+  color: var(--text-primary);
+}
+
+.scoreboard-table th.num,
+.scoreboard-table td.num {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+
+.scoreboard-table th.is-sorted-desc::after {
+  content: ' ↓';
+  color: var(--accent);
+}
+
+.scoreboard-table th.is-sorted-asc::after {
+  content: ' ↑';
+  color: var(--accent);
+}
+
+.scoreboard-table tbody tr {
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.scoreboard-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+.scoreboard-table tbody tr.is-player-row {
+  background: rgba(250, 204, 21, 0.08);
+}
+
+.scoreboard-table tbody tr.is-selected-row {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.scoreboard-table td {
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+
+.sb-team-bar {
+  display: inline-block;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+
+.sb-team-bar.ally {
+  background: var(--ally);
+}
+
+.sb-team-bar.enemy {
+  background: var(--enemy);
+}
+
+/* Native Diagnostics Dialog */
+.diag-dialog {
+  max-width: 620px;
+  width: calc(100% - 28px);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+}
+
+.diag-dialog::backdrop {
+  background: rgba(7, 10, 18, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.diag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.diag-header h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.diag-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 75dvh;
+  overflow-y: auto;
+}
+
+.diag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.diag-item {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.diag-item-label {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.diag-item-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.diag-hist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.diag-pill {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.diag-ok {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ally-bg);
+  border: 1px solid var(--ally-border);
+  color: var(--ally);
+  font-size: 12px;
+}
+
+.diag-warn {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--enemy-bg);
+  border: 1px solid var(--enemy-border);
+  color: #fecaca;
+  font-size: 12px;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1160px) {
   .workspace {
@@ -1012,6 +1544,9 @@ input:focus-visible {
   .stage-panel {
     grid-column: 1 / -1;
     order: -1;
+  }
+  .inspector-layout {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1025,5 +1560,8 @@ input:focus-visible {
   }
   .hp-side-enemy {
     justify-content: flex-end;
+  }
+  .diag-grid {
+    grid-template-columns: 1fr;
   }
 }

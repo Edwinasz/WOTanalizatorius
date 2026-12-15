@@ -60,6 +60,10 @@
             <span data-i18n="colorblind">Daltonikų rež.</span>
           </button>
 
+          <button type="button" id="diagnosticsBtn" class="btn btn-ghost">
+            <span data-i18n="diagnostics">Diagnostika</span>
+          </button>
+
           <button type="button" id="langToggleBtn" class="btn btn-ghost btn-lang">LT / EN</button>
         </div>
       </header>
@@ -249,6 +253,100 @@
           <ul class="roster-list" id="enemyRosterList"></ul>
         </aside>
       </main>
+
+      <!-- Bottom Analytics Deck (Phase 4: Charts, Inspector, Kill Feed & Chat, Scoreboard) -->
+      <section class="analytics-deck" id="analyticsDeck" aria-label="Battle analytics">
+        <div class="analytics-tabs" role="tablist">
+          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="charts" data-i18n="tabCharts">
+            HP &amp; Gyvų grafikai
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="inspector" data-i18n="tabInspector">
+            Tanko inspektorius
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="events" data-i18n="tabEvents">
+            Įvykiai &amp; Chat
+          </button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="scoreboard" data-i18n="tabScoreboard">
+            Pomūšio lentelė
+          </button>
+        </div>
+
+        <!-- Tab 1: Interactive HP & Alive Tanks Charts -->
+        <div class="tab-panel" id="tabPanel-charts" role="tabpanel">
+          <div class="analytics-subbar">
+            <div class="subbar-group">
+              <div class="seg-group" id="chartModeGroup">
+                <button type="button" class="seg-btn is-active" data-chart-mode="hp" data-i18n="chartModeHp">Komandų HP</button>
+                <button type="button" class="seg-btn" data-chart-mode="alive" data-i18n="chartModeAlive">Gyvi tankai</button>
+              </div>
+              <span class="muted-hint" data-i18n="chartHint">Paspauskite arba tempkite grafike, kad peršoktumėte į tikslią mūšio sekundę</span>
+            </div>
+            <div class="chart-kpis" id="chartKpis"></div>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="teamChartCanvas" aria-label="Team HP and alive tanks timeline chart"></canvas>
+            <div class="chart-tooltip" id="chartTooltip" hidden></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Detailed Tank Inspector -->
+        <div class="tab-panel" id="tabPanel-inspector" role="tabpanel" hidden>
+          <div class="inspector-layout" id="inspectorContent"></div>
+        </div>
+
+        <!-- Tab 3: Chronological Kill Feed & Chat -->
+        <div class="tab-panel" id="tabPanel-events" role="tabpanel" hidden>
+          <div class="analytics-subbar">
+            <div class="seg-group" id="eventFilterGroup">
+              <button type="button" class="seg-btn is-active" data-ev-filter="all" data-i18n="evFilterAll">Visi</button>
+              <button type="button" class="seg-btn" data-ev-filter="kill" data-i18n="evFilterKills">Nužudymai</button>
+              <button type="button" class="seg-btn" data-ev-filter="chat" data-i18n="evFilterChat">Pokalbiai</button>
+              <button type="button" class="seg-btn" data-ev-filter="cap" data-i18n="evFilterCaps">Bazės</button>
+            </div>
+            <span class="muted-hint" data-i18n="evJumpHint">Paspaudus įvykį, atkūrimas peršoka 3 s prieš jį</span>
+          </div>
+          <ul class="events-feed" id="eventsFeedList"></ul>
+        </div>
+
+        <!-- Tab 4: Sortable Post-Battle Scoreboard -->
+        <div class="tab-panel" id="tabPanel-scoreboard" role="tabpanel" hidden>
+          <div class="personal-summary" id="personalSummary"></div>
+          <div class="analytics-subbar">
+            <div class="seg-group" id="scoreboardTeamGroup">
+              <button type="button" class="seg-btn is-active" data-sb-team="all" data-i18n="sbAllTeams">Abidvi komandos</button>
+              <button type="button" class="seg-btn" data-sb-team="allies" data-i18n="allies">Sąjungininkai</button>
+              <button type="button" class="seg-btn" data-sb-team="enemies" data-i18n="enemies">Priešai</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="scoreboard-table" id="scoreboardTable">
+              <thead>
+                <tr>
+                  <th data-sort="tankName" data-i18n="sbColTank">Tankas</th>
+                  <th data-sort="name" data-i18n="sbColPlayer">Žaidėjas</th>
+                  <th class="num is-sorted-desc" data-sort="damageDealt" data-i18n="sbColDmg">Žala</th>
+                  <th class="num" data-sort="assist" data-i18n="sbColAssist">Asist.</th>
+                  <th class="num" data-sort="damageBlockedByArmor" data-i18n="sbColBlocked">Blok.</th>
+                  <th class="num" data-sort="kills" data-i18n="sbColKills">Frag.</th>
+                  <th class="num" data-sort="shots" data-i18n="sbColShots">Šūv./Pat./Pram.</th>
+                  <th class="num" data-sort="xp" data-i18n="sbColXp">XP</th>
+                  <th class="num" data-sort="hp" data-i18n="sbColHp">HP</th>
+                </tr>
+              </thead>
+              <tbody id="scoreboardBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Native Diagnostics Dialog -->
+      <dialog id="diagnosticsDialog" class="diag-dialog">
+        <div class="diag-header">
+          <h2 data-i18n="diagTitle">Replay paketo diagnostika</h2>
+          <button type="button" id="closeDiagBtn" class="btn btn-ghost" data-i18n="diagClose">Uždaryti</button>
+        </div>
+        <div class="diag-body" id="diagnosticsBody"></div>
+      </dialog>
 
       <!-- Toast Error / Info Banner -->
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

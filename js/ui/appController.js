@@ -8,6 +8,7 @@ import { parseWotReplay, getBattleStateAt } from '../parser/wotreplayParser.js';
 import { createDemoBattle } from '../data/demoBattle.js';
 import { worldToGridCell } from '../data/maps.js';
 import { MinimapRenderer } from '../render/minimapRenderer.js';
+import { TeamChartRenderer, TankSparklineRenderer } from '../render/chartsRenderer.js';
 import { t, getLang, setLang, translateClass } from '../i18n/translations.js';
 
 const REAL_MAUS_SAMPLE_URL =
@@ -66,8 +67,17 @@ class AppController {
     this._rosterNodes = new Map();
     this._toastTimer = null;
 
+    // Phase 4 analytics state
+    this.activeTab = 'charts';
+    this.eventFilter = 'all';
+    this.scoreboardTeam = 'all';
+    this.scoreboardSort = { key: 'damageDealt', dir: 'desc' };
+    this._sparklineRenderer = null;
+    this._lastInspectorKey = null;
+
     this._cacheDom();
     this._initRenderer();
+    this._initCharts();
     this._bindUiEvents();
     this._applyLanguage();
     this._loadInitialBattle();
@@ -87,6 +97,7 @@ class AppController {
       customMapBtn: document.getElementById('customMapBtn'),
       customMapInput: document.getElementById('customMapInput'),
       colorblindBtn: document.getElementById('colorblindBtn'),
+      diagnosticsBtn: document.getElementById('diagnosticsBtn'),
       langToggleBtn: document.getElementById('langToggleBtn'),
 
       allyAliveCount: document.getElementById('allyAliveCount'),
@@ -139,7 +150,35 @@ class AppController {
 
       dropOverlay: document.getElementById('dropOverlay'),
       toast: document.getElementById('toast'),
+
+      // Phase 4 Analytics & Diagnostics DOM
+      analyticsDeck: document.getElementById('analyticsDeck'),
+      chartModeGroup: document.getElementById('chartModeGroup'),
+      chartKpis: document.getElementById('chartKpis'),
+      teamChartCanvas: document.getElementById('teamChartCanvas'),
+      chartTooltip: document.getElementById('chartTooltip'),
+      inspectorContent: document.getElementById('inspectorContent'),
+      eventFilterGroup: document.getElementById('eventFilterGroup'),
+      eventsFeedList: document.getElementById('eventsFeedList'),
+      personalSummary: document.getElementById('personalSummary'),
+      scoreboardTeamGroup: document.getElementById('scoreboardTeamGroup'),
+      scoreboardTable: document.getElementById('scoreboardTable'),
+      scoreboardBody: document.getElementById('scoreboardBody'),
+      diagnosticsDialog: document.getElementById('diagnosticsDialog'),
+      closeDiagBtn: document.getElementById('closeDiagBtn'),
+      diagnosticsBody: document.getElementById('diagnosticsBody'),
     };
+  }
+
+  _initCharts() {
+    this.teamChart = new TeamChartRenderer(this.dom.teamChartCanvas, {
+      onSeek: (timeSec) => {
+        this.seek(timeSec);
+      },
+      onHover: (info) => {
+        this._handleChartHover(info);
+      },
+    });
   }
 
   _initRenderer() {
@@ -202,9 +241,26 @@ class AppController {
       this.dom.app.dataset.colorblind = this.colorblind ? 'true' : 'false';
       this.dom.colorblindBtn.setAttribute('aria-pressed', String(this.colorblind));
       this.renderer.setOptions({ colorblind: this.colorblind });
+      this.teamChart.setColorblind(this.colorblind);
       if (this.battle) {
         this._buildRosters();
+        this._renderScoreboard();
+        this._renderEventsFeed();
         this._renderAtCurrentTime();
+      }
+    });
+
+    // Diagnostics modal dialog
+    this.dom.diagnosticsBtn.addEventListener('click', () => {
+      this._renderDiagnostics();
+      this.dom.diagnosticsDialog.showModal();
+    });
+    this.dom.closeDiagBtn.addEventListener('click', () => {
+      this.dom.diagnosticsDialog.close();
+    });
+    this.dom.diagnosticsDialog.addEventListener('click', (e) => {
+      if (e.target === this.dom.diagnosticsDialog) {
+        this.dom.diagnosticsDialog.close();
       }
     });
 
@@ -216,8 +272,71 @@ class AppController {
       if (this.battle) {
         this._renderMeta();
         this._buildRosters();
+        this._renderChartKpis();
+        this._renderEventsFeed();
+        this._renderScoreboard();
+        this._lastInspectorKey = null;
         this._renderAtCurrentTime();
       }
+    });
+
+    // Phase 4 Analytics Tabs
+    for (const btn of this.dom.analyticsDeck.querySelectorAll('.tab-btn')) {
+      btn.addEventListener('click', () => {
+        this._switchTab(btn.dataset.tab);
+      });
+    }
+
+    // Chart mode toggle (Team HP / Alive Tanks)
+    this.dom.chartModeGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      for (const b of this.dom.chartModeGroup.querySelectorAll('.seg-btn')) {
+        b.classList.toggle('is-active', b === btn);
+      }
+      this.teamChart.setMode(btn.dataset.chartMode);
+    });
+
+    // Event feed filters
+    this.dom.eventFilterGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      this.eventFilter = btn.dataset.evFilter;
+      for (const b of this.dom.eventFilterGroup.querySelectorAll('.seg-btn')) {
+        b.classList.toggle('is-active', b === btn);
+      }
+      this._renderEventsFeed();
+    });
+
+    // Scoreboard team filters
+    this.dom.scoreboardTeamGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      this.scoreboardTeam = btn.dataset.sbTeam;
+      for (const b of this.dom.scoreboardTeamGroup.querySelectorAll('.seg-btn')) {
+        b.classList.toggle('is-active', b === btn);
+      }
+      this._renderScoreboard();
+    });
+
+    // Scoreboard column sorting
+    this.dom.scoreboardTable.querySelector('thead').addEventListener('click', (e) => {
+      const th = e.target.closest('th[data-sort]');
+      if (!th) return;
+      const key = th.dataset.sort;
+      if (this.scoreboardSort.key === key) {
+        this.scoreboardSort.dir = this.scoreboardSort.dir === 'desc' ? 'asc' : 'desc';
+      } else {
+        this.scoreboardSort.key = key;
+        this.scoreboardSort.dir = key === 'tankName' || key === 'name' ? 'asc' : 'desc';
+      }
+      for (const h of this.dom.scoreboardTable.querySelectorAll('th[data-sort]')) {
+        h.classList.remove('is-sorted-asc', 'is-sorted-desc');
+      }
+      th.classList.add(
+        this.scoreboardSort.dir === 'desc' ? 'is-sorted-desc' : 'is-sorted-asc'
+      );
+      this._renderScoreboard();
     });
 
     // Stage toolbar toggles & zoom
@@ -422,10 +541,15 @@ class AppController {
 
     this.renderer.setBattle(battle);
     this.renderer.setSelectedTank(this.selectedTankId);
+    this.teamChart.setBattle(battle);
+    this._lastInspectorKey = null;
     this._updateZoomLabel();
     this._renderMeta();
     this._buildTimelineMarkers();
     this._buildRosters();
+    this._renderChartKpis();
+    this._renderEventsFeed();
+    this._renderScoreboard();
     this._renderAtCurrentTime();
   }
 
@@ -539,7 +663,9 @@ class AppController {
   selectTank(id) {
     this.selectedTankId = id;
     this.renderer.setSelectedTank(id);
+    this._lastInspectorKey = null;
     this._renderAtCurrentTime();
+    this._highlightScoreboardSelection();
   }
 
   togglePlay() {
@@ -683,8 +809,397 @@ class AppController {
       this.dom.selectedTankStrip.innerHTML = `<span>${escapeHtml(t('noTankSelected'))}</span>`;
     }
 
-    // 5. Render 2D Canvas
+    // 5. Render 2D Canvas & Synced Phase 4 Analytics
     this.renderer.render(state);
+    this.teamChart.setCurrentTime(this.currentTime);
+    if (this.activeTab === 'inspector') {
+      this._renderInspector(state);
+    } else if (this.activeTab === 'events') {
+      this._syncEventsFeedTime();
+    }
+  }
+
+  _switchTab(tabName) {
+    this.activeTab = tabName;
+    for (const btn of this.dom.analyticsDeck.querySelectorAll('.tab-btn')) {
+      const active = btn.dataset.tab === tabName;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    for (const panel of this.dom.analyticsDeck.querySelectorAll('.tab-panel')) {
+      panel.hidden = panel.id !== `tabPanel-${tabName}`;
+    }
+    if (tabName === 'charts') {
+      requestAnimationFrame(() => this.teamChart.resize());
+    } else if (tabName === 'inspector' && this.battle) {
+      this._lastInspectorKey = null;
+      this._renderInspector(getBattleStateAt(this.battle, this.currentTime));
+    } else if (tabName === 'events') {
+      this._syncEventsFeedTime();
+    }
+  }
+
+  _renderChartKpis() {
+    if (!this.battle) return;
+    const pts = this.battle.teamHpTimeline || [];
+    let maxAllyLead = 0;
+    let maxEnemyLead = 0;
+    for (const p of pts) {
+      if (p.hpDiff > maxAllyLead) maxAllyLead = p.hpDiff;
+      if (p.hpDiff < maxEnemyLead) maxEnemyLead = p.hpDiff;
+    }
+    const kills = this.battle.events.filter((e) => e.type === 'kill').length;
+    const shots = this.battle.shots.length;
+
+    this.dom.chartKpis.innerHTML = `
+      <span class="kpi-chip">${escapeHtml(t('maxAllyLead'))}: <strong style="color:var(--ally)">+${maxAllyLead.toLocaleString()}</strong></span>
+      <span class="kpi-chip">${escapeHtml(t('maxEnemyLead'))}: <strong style="color:var(--enemy)">${maxEnemyLead.toLocaleString()}</strong></span>
+      <span class="kpi-chip">${escapeHtml(t('totalKills'))}: <strong>${kills}</strong></span>
+      <span class="kpi-chip">${escapeHtml(t('totalShots'))}: <strong>${shots}</strong></span>
+    `;
+  }
+
+  _handleChartHover(info) {
+    const tip = this.dom.chartTooltip;
+    if (!info) {
+      tip.hidden = true;
+      return;
+    }
+    const s = info.sample;
+    tip.innerHTML = `
+      <div style="font-weight:700;color:var(--accent);margin-bottom:3px">${formatTime(s.t)}</div>
+      <div class="chart-tooltip-row"><span style="color:var(--ally)">${escapeHtml(t('allies'))}</span><span>${s.allyHp.toLocaleString()} HP (${s.allyAlive})</span></div>
+      <div class="chart-tooltip-row"><span style="color:var(--enemy)">${escapeHtml(t('enemies'))}</span><span>${s.enemyHp.toLocaleString()} HP (${s.enemyAlive})</span></div>
+      <div class="chart-tooltip-row" style="border-top:1px solid var(--border);padding-top:3px;margin-top:4px">
+        <span>Δ HP</span>
+        <span style="color:${s.hpDiff >= 0 ? 'var(--ally)' : 'var(--enemy)'}">${s.hpDiff > 0 ? '+' : ''}${s.hpDiff.toLocaleString()}</span>
+      </div>
+    `;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(window.innerWidth - 190, info.clientX + 14)}px`;
+    tip.style.top = `${Math.max(12, info.clientY - 78)}px`;
+  }
+
+  _renderInspector(state) {
+    const tk = state.tanks.find((x) => x.id === this.selectedTankId);
+    if (!tk) {
+      this.dom.inspectorContent.innerHTML = `<p class="muted-hint">${escapeHtml(t('noTankSelected'))}</p>`;
+      return;
+    }
+
+    const v = tk.vehicle;
+    const st = v.stats;
+    const combined = st.damageDealt + st.damageAssistedRadio + st.damageAssistedTrack;
+    const grid = tk.hasPosition ? worldToGridCell(tk.x, tk.z, this.battle.map.bounds) : '—';
+    const coords = tk.hasPosition ? `${Math.round(tk.x)}, ${Math.round(tk.z)}` : '—';
+    const killer = v.killerId ? this.battle.vehiclesById.get(v.killerId) : null;
+
+    const structuralKey = `${v.id}|${getLang()}`;
+    if (this._lastInspectorKey !== structuralKey) {
+      this._lastInspectorKey = structuralKey;
+      const teamLabel = tk.isAlly ? t('allies') : t('enemies');
+      const teamColor = v.isPlayer ? 'var(--player)' : tk.isAlly ? 'var(--ally)' : 'var(--enemy)';
+
+      this.dom.inspectorContent.innerHTML = `
+        <div class="inspector-header-card">
+          <div class="inspector-title-row">
+            <div>
+              <h3 class="inspector-tank-name" style="color:${teamColor}">${escapeHtml(v.tankName)}</h3>
+              <div class="inspector-sub">${escapeHtml(v.name)}${v.clan ? ` [${escapeHtml(v.clan)}]` : ''} • ${escapeHtml(translateClass(v.vehicleClass))} • ${escapeHtml(teamLabel)}</div>
+            </div>
+          </div>
+          <div class="inspector-spark-wrap">
+            <span class="inspector-spark-label">${escapeHtml(t('inspHpTimeline'))}</span>
+            <canvas id="tankSparklineCanvas"></canvas>
+          </div>
+          <div class="inspector-sub">
+            ${
+              killer
+                ? `${escapeHtml(t('inspKilledBy'))}: <button type="button" class="link-btn" data-jump-tank="${killer.id}">${escapeHtml(killer.tankName)} (${escapeHtml(killer.name)})</button> • ${formatTime(v.deathTime ?? st.lifeTime)}`
+                : v.deathTime !== null
+                  ? `${escapeHtml(t('destroyed'))}: ${formatTime(v.deathTime)}`
+                  : `<span style="color:var(--ally)">${escapeHtml(t('inspSurvived'))}</span>`
+            }
+          </div>
+        </div>
+        <div class="inspector-grid">
+          <div class="stat-card">
+            <span class="stat-card-label">HP (${escapeHtml(formatTime(state.t))})</span>
+            <span class="stat-card-value" id="inspLiveHp">${tk.hp} / ${tk.maxHp}</span>
+            <span class="stat-card-sub" id="inspLivePos">${grid} (${coords}) • ${tk.speedKmh} ${escapeHtml(t('speedUnit'))} • ${tk.distanceMeters} m</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-card-label">${escapeHtml(t('inspDamage'))}</span>
+            <span class="stat-card-value" style="color:var(--player)">${st.damageDealt.toLocaleString()}</span>
+            <span class="stat-card-sub">${escapeHtml(t('inspCombined'))}: ${combined.toLocaleString()}</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-card-label">${escapeHtml(t('inspAssist'))}</span>
+            <span class="stat-card-value">${(st.damageAssistedRadio + st.damageAssistedTrack).toLocaleString()}</span>
+            <span class="stat-card-sub">${st.damageAssistedRadio.toLocaleString()} / ${st.damageAssistedTrack.toLocaleString()}</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-card-label">${escapeHtml(t('inspBlocked'))}</span>
+            <span class="stat-card-value">${st.damageBlockedByArmor.toLocaleString()}</span>
+            <span class="stat-card-sub">${escapeHtml(t('inspSurvival'))}: ${formatTime(v.deathTime ?? st.lifeTime ?? this.battle.meta.duration)}</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-card-label">${escapeHtml(t('inspShots'))}</span>
+            <span class="stat-card-value">${st.shots} / ${st.directHits} / ${st.piercings}</span>
+            <span class="stat-card-sub">${st.shots > 0 ? `${Math.round((st.directHits / st.shots) * 100)}% ${escapeHtml(t('sbAccuracy'))} • ${Math.round((st.piercings / Math.max(1, st.directHits)) * 100)}% ${escapeHtml(t('sbPenRate'))}` : '—'}</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-card-label">${escapeHtml(t('inspXp'))}</span>
+            <span class="stat-card-value">${st.xp.toLocaleString()}</span>
+            <span class="stat-card-sub">★ ${st.kills} ${escapeHtml(t('killsShort'))} • ${Math.round(st.mileage || tk.distanceMeters)} m</span>
+          </div>
+        </div>
+      `;
+
+      const killerBtn = this.dom.inspectorContent.querySelector('[data-jump-tank]');
+      if (killerBtn) {
+        killerBtn.addEventListener('click', () => {
+          this.selectTank(Number(killerBtn.dataset.jumpTank));
+        });
+      }
+
+      const sparkCanvas = document.getElementById('tankSparklineCanvas');
+      this._sparklineRenderer = new TankSparklineRenderer(sparkCanvas, {
+        onSeek: (timeSec) => this.seek(timeSec),
+      });
+    } else {
+      const liveHpEl = document.getElementById('inspLiveHp');
+      const livePosEl = document.getElementById('inspLivePos');
+      if (liveHpEl) liveHpEl.textContent = `${tk.hp} / ${tk.maxHp}`;
+      if (livePosEl) livePosEl.textContent = `${grid} (${coords}) • ${tk.speedKmh} ${t('speedUnit')} • ${tk.distanceMeters} m`;
+    }
+
+    this._sparklineRenderer?.render(this.battle, v, this.currentTime, this.colorblind);
+  }
+
+  _renderEventsFeed() {
+    const list = this.dom.eventsFeedList;
+    list.innerHTML = '';
+    if (!this.battle) return;
+
+    const playerTeam = this.battle.meta.playerTeam || 1;
+    const items = [];
+
+    for (const ev of this.battle.events) {
+      if (ev.type === 'period') continue;
+      if (this.eventFilter !== 'all' && ev.type !== this.eventFilter) continue;
+      items.push(ev);
+    }
+
+    // Add major base capture milestones (>=25%, >=50%, >=75%) if cap filter active
+    if (this.eventFilter === 'all' || this.eventFilter === 'cap') {
+      const seenCapMilestones = new Set();
+      for (const bc of this.battle.baseCaptures || []) {
+        const milestone = Math.floor(bc.points / 25) * 25;
+        const key = `${bc.team}:${milestone}`;
+        if (milestone >= 25 && !seenCapMilestones.has(key)) {
+          seenCapMilestones.add(key);
+          items.push({ t: bc.t, type: 'cap', team: bc.team, points: bc.points });
+        }
+      }
+    }
+
+    items.sort((a, b) => a.t - b.t);
+
+    if (items.length === 0) {
+      list.innerHTML = `<li class="muted-hint" style="padding:10px">${escapeHtml(t('evEmpty'))}</li>`;
+      return;
+    }
+
+    for (const ev of items) {
+      const li = document.createElement('li');
+      li.className = 'event-row';
+      li.dataset.t = String(ev.t);
+
+      let badgeCls = 'event-badge-kill';
+      let badgeTxt = t('evFilterKills');
+      let bodyHtml = '';
+
+      if (ev.type === 'kill') {
+        const victim = this.battle.vehiclesById.get(ev.victimId);
+        const killer = this.battle.vehiclesById.get(ev.killerId);
+        const vColor = victim?.team === playerTeam ? 'var(--ally)' : 'var(--enemy)';
+        const kColor = killer?.team === playerTeam ? 'var(--ally)' : 'var(--enemy)';
+        const kStr = killer
+          ? `<strong style="color:${kColor}">${escapeHtml(killer.tankName)}</strong> <span style="color:var(--text-secondary)">(${escapeHtml(killer.name)})</span>`
+          : `<span style="color:var(--text-secondary)">—</span>`;
+        const vStr = victim
+          ? `<strong style="color:${vColor}">${escapeHtml(victim.tankName)}</strong> <span style="color:var(--text-secondary)">(${escapeHtml(victim.name)})</span>`
+          : `#${ev.victimId}`;
+        bodyHtml = `${kStr} <span style="color:var(--text-muted)">${escapeHtml(t('evKilled'))}</span> ${vStr}`;
+      } else if (ev.type === 'chat') {
+        badgeCls = 'event-badge-chat';
+        badgeTxt = t('evFilterChat');
+        bodyHtml = escapeHtml(ev.text);
+      } else if (ev.type === 'cap') {
+        badgeCls = 'event-badge-cap';
+        badgeTxt = t('evFilterCaps');
+        const label = ev.team === playerTeam ? t('baseCapAlly') : t('baseCapEnemy');
+        bodyHtml = `${escapeHtml(label)} — <strong>${Math.round(ev.points || 100)}%</strong>`;
+      }
+
+      li.innerHTML = `
+        <span class="event-time">${formatTime(ev.t)}</span>
+        <span class="event-badge ${badgeCls}">${escapeHtml(badgeTxt)}</span>
+        <span class="event-text">${bodyHtml}</span>
+      `;
+      li.addEventListener('click', () => {
+        this.seek(Math.max(0, ev.t - 3));
+      });
+      list.appendChild(li);
+    }
+
+    this._syncEventsFeedTime();
+  }
+
+  _syncEventsFeedTime() {
+    for (const row of this.dom.eventsFeedList.querySelectorAll('.event-row[data-t]')) {
+      const evT = Number(row.dataset.t);
+      row.classList.toggle('is-future', evT > this.currentTime);
+    }
+  }
+
+  _renderScoreboard() {
+    if (!this.battle) return;
+    const playerTeam = this.battle.meta.playerTeam || 1;
+
+    // Personal highlight summary cards
+    const pov = this.battle.vehicles.find((v) => v.isPlayer);
+    if (pov) {
+      const st = pov.stats;
+      const assist = st.damageAssistedRadio + st.damageAssistedTrack;
+      const combined = st.damageDealt + assist;
+      const hitPct = st.shots > 0 ? Math.round((st.directHits / st.shots) * 100) : 0;
+      const penPct = st.directHits > 0 ? Math.round((st.piercings / st.directHits) * 100) : 0;
+      this.dom.personalSummary.innerHTML = `
+        <div class="stat-card">
+          <span class="stat-card-label">${escapeHtml(t('sbPersonalTitle'))}</span>
+          <span class="stat-card-value" style="color:var(--player)">${escapeHtml(pov.tankName)}</span>
+          <span class="stat-card-sub">${escapeHtml(pov.name)}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-card-label">${escapeHtml(t('inspDamage'))}</span>
+          <span class="stat-card-value" style="color:var(--ally)">${st.damageDealt.toLocaleString()}</span>
+          <span class="stat-card-sub">${escapeHtml(t('inspCombined'))}: ${combined.toLocaleString()}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-card-label">${escapeHtml(t('inspBlocked'))}</span>
+          <span class="stat-card-value">${st.damageBlockedByArmor.toLocaleString()}</span>
+          <span class="stat-card-sub">${escapeHtml(t('sbColAssist'))}: ${assist.toLocaleString()}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-card-label">${escapeHtml(t('sbColKills'))} / ${escapeHtml(t('sbColXp'))}</span>
+          <span class="stat-card-value">★ ${st.kills} / ${st.xp.toLocaleString()}</span>
+          <span class="stat-card-sub">${st.shots}/${st.directHits}/${st.piercings} (${hitPct}% / ${penPct}%)</span>
+        </div>
+      `;
+    } else {
+      this.dom.personalSummary.innerHTML = '';
+    }
+
+    // Filter & sort rows
+    let rows = this.battle.vehicles.filter((v) => {
+      if (this.scoreboardTeam === 'allies') return v.team === playerTeam;
+      if (this.scoreboardTeam === 'enemies') return v.team !== playerTeam;
+      return true;
+    });
+
+    const getVal = (v, key) => {
+      switch (key) {
+        case 'tankName':
+          return v.tankName.toLowerCase();
+        case 'name':
+          return v.name.toLowerCase();
+        case 'assist':
+          return v.stats.damageAssistedRadio + v.stats.damageAssistedTrack;
+        case 'hp':
+          return v.stats.finalHp ?? (v.stats.survived ? v.maxHp : 0);
+        default:
+          return v.stats[key] ?? 0;
+      }
+    };
+
+    const { key, dir } = this.scoreboardSort;
+    rows.sort((a, b) => {
+      const va = getVal(a, key);
+      const vb = getVal(b, key);
+      if (va < vb) return dir === 'asc' ? -1 : 1;
+      if (va > vb) return dir === 'asc' ? 1 : -1;
+      return b.stats.damageDealt - a.stats.damageDealt;
+    });
+
+    const tbody = this.dom.scoreboardBody;
+    tbody.innerHTML = '';
+
+    for (const v of rows) {
+      const isAlly = v.team === playerTeam;
+      const st = v.stats;
+      const assist = st.damageAssistedRadio + st.damageAssistedTrack;
+      const finalHp = st.finalHp ?? (st.survived ? v.maxHp : 0);
+
+      const tr = document.createElement('tr');
+      tr.dataset.id = String(v.id);
+      if (v.isPlayer) tr.classList.add('is-player-row');
+      if (v.id === this.selectedTankId) tr.classList.add('is-selected-row');
+
+      tr.innerHTML = `
+        <td><span class="sb-team-bar ${isAlly ? 'ally' : 'enemy'}"></span><strong>${escapeHtml(v.tankName)}</strong></td>
+        <td>${escapeHtml(v.name)}${v.clan ? ` <span style="color:var(--text-muted)">[${escapeHtml(v.clan)}]</span>` : ''}</td>
+        <td class="num" style="font-weight:700;color:${st.damageDealt > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}">${st.damageDealt.toLocaleString()}</td>
+        <td class="num">${assist.toLocaleString()}</td>
+        <td class="num">${st.damageBlockedByArmor.toLocaleString()}</td>
+        <td class="num" style="color:${st.kills > 0 ? 'var(--player)' : 'var(--text-muted)'}">${st.kills}</td>
+        <td class="num">${st.shots}/${st.directHits}/${st.piercings}</td>
+        <td class="num">${st.xp.toLocaleString()}</td>
+        <td class="num" style="color:${finalHp > 0 ? 'var(--ally)' : 'var(--text-muted)'}">${finalHp} / ${v.maxHp}</td>
+      `;
+
+      tr.addEventListener('click', () => {
+        this.selectTank(v.id);
+      });
+      tbody.appendChild(tr);
+    }
+  }
+
+  _highlightScoreboardSelection() {
+    for (const tr of this.dom.scoreboardBody.querySelectorAll('tr[data-id]')) {
+      tr.classList.toggle('is-selected-row', Number(tr.dataset.id) === this.selectedTankId);
+    }
+  }
+
+  _renderDiagnostics() {
+    if (!this.battle) return;
+    const d = this.battle.diagnostics;
+    const histEntries = Object.entries(d.packetCounts || {}).sort((a, b) => b[1] - a[1]);
+
+    this.dom.diagnosticsBody.innerHTML = `
+      <div class="diag-grid">
+        <div class="diag-item"><div class="diag-item-label">${escapeHtml(t('diagFile'))}</div><div class="diag-item-val">${escapeHtml(d.fileName)} (${(d.fileSizeBytes / 1024).toFixed(1)} KB)</div></div>
+        <div class="diag-item"><div class="diag-item-label">${escapeHtml(t('diagVersion'))}</div><div class="diag-item-val">${escapeHtml(d.clientVersion)}</div></div>
+        <div class="diag-item"><div class="diag-item-label">${escapeHtml(t('diagBlocks'))}</div><div class="diag-item-val">${d.jsonBlockCount} / ${d.hasBattleResults ? 'OK' : '—'}</div></div>
+        <div class="diag-item"><div class="diag-item-label">${escapeHtml(t('diagStream'))}</div><div class="diag-item-val">${(d.decryptedBytes / 1024).toFixed(0)} KB → ${(d.inflatedBytes / 1024).toFixed(0)} KB</div></div>
+        <div class="diag-item"><div class="diag-item-label">${escapeHtml(t('diagPackets'))}</div><div class="diag-item-val">${d.totalPackets.toLocaleString()}</div></div>
+        <div class="diag-item"><div class="diag-item-label">${escapeHtml(t('diagPositions'))}</div><div class="diag-item-val">${d.positionSamples.toLocaleString()} / ${d.minimapPositionSamples.toLocaleString()}</div></div>
+        <div class="diag-item"><div class="diag-item-label">${escapeHtml(t('diagCombat'))}</div><div class="diag-item-val">${d.healthEvents} HP • ${this.battle.shots.length} shots • ${d.chatMessages} chat</div></div>
+        <div class="diag-item"><div class="diag-item-label">Map Bounds</div><div class="diag-item-val">${this.battle.map.id} (${this.battle.map.sizeMeters}m × ${this.battle.map.sizeMeters}m)</div></div>
+      </div>
+      <div>
+        <div class="diag-item-label" style="margin-bottom:6px">${escapeHtml(t('diagHistogram'))}</div>
+        <div class="diag-hist">
+          ${histEntries.map(([k, v]) => `<span class="diag-pill">${escapeHtml(k)}: <strong>${v.toLocaleString()}</strong></span>`).join('')}
+        </div>
+      </div>
+      ${
+        d.warnings?.length
+          ? `<div class="diag-warn">${d.warnings.map((w) => `<div>• ${escapeHtml(w)}</div>`).join('')}</div>`
+          : `<div class="diag-ok">${escapeHtml(t('diagNoWarnings'))}</div>`
+      }
+    `;
   }
 
   _setTrailsMode(mode) {
