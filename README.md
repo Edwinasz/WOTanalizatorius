@@ -14,7 +14,7 @@
   - Tikslaus mastelio matomumo ir šaudymo apskritimai (`50 m`, tanko matymo nuotolis, `445 m`, `564 m`).
   - Terminiai šilumos žemėlapiai (*Pozicijų tankis / Sunaikinimo vietos / Kovos židiniai*) su komandų filtrais.
 - **Analitikos skydelis (5 kortelės)**:
-  - **✦ AI Coach (Hibridinis treneris)**: momentinis `1.0–10.0` mūšio reitingas pagal tanko klasę, **Tavo minusai** su paspaudžiamais `⏱` šuoliais į 2D žemėlapį, **Kas nepriklausė nuo tavęs** (tiksli artilerijos žala ir *stun*, neaptiktų priešų žala, komandos HP griūtis, `1v3+` fokusavimas) + pasirenkama **Gemini AI** gilioji analizė.
+  - **✦ AI Coach (Hibridinis treneris)**: momentinis `1.0–10.0` mūšio reitingas pagal tanko klasę, **Tavo minusai** su paspaudžiamais `⏱` šuoliais į 2D žemėlapį, **Kas nepriklausė nuo tavęs** (tiksli artilerijos žala ir *stun*, neaptiktų priešų žala, komandos HP griūtis, `1v3+` fokusavimas) + pasirenkama gilioji AI analizė su **bet kurio tiekėjo API raktu** (Gemini, Claude, OpenAI, DeepSeek, OpenRouter, Groq, xAI — tiekėjas atpažįstamas automatiškai pagal rakto pradžią).
   - **HP & Gyvų tankų grafikai** (sinchronizuoti su atkūrimu — paspaudus peršoka laikas).
   - **Tanko inspektorius** (su individualiu HP eigos mini-grafiku).
   - **Įvykiai & Chat** (chronologinis nužudymų, pokalbių ir bazių užėmimo žurnalas su šuoliu `t - 3 s`).
