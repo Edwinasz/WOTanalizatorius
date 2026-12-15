@@ -33,14 +33,15 @@ function classSvgIcon(cls, color) {
   }
   if (cls === 'heavyTank') {
     const cid = `htc_${++svgClipCounter}`;
-    // Symmetrical diamond (8,0.8)-(15.2,8)-(8,15.2)-(0.8,8) with 2 '/' cuts at x+y=14.0 and x+y=18.0
-    // producing 3 equal-thickness parallel diagonal bars matching Medium Tank!
+    // Symmetrical diamond (8,0.8)-(15.2,8)-(8,15.2)-(0.8,8), s=7.2, border=1.15, cut=1.35:
+    // Exact equal-bar offset c = (7.2 + (1.35 - 1.15)/sqrt(2)) / 3 = 2.45 -> x+y = 13.55 and 18.45
+    // All 3 parallel diagonal bars measure 2.11px wide!
     return `<svg viewBox="0 0 16 16" width="14" height="14">
       <defs><clipPath id="${cid}"><polygon points="8,0.8 15.2,8 8,15.2 0.8,8"/></clipPath></defs>
       <polygon points="8,0.8 15.2,8 8,15.2 0.8,8" fill="${color}"/>
       <g clip-path="url(#${cid})" stroke="#090d16" stroke-width="1.35">
-        <line x1="1" y1="13" x2="13" y2="1"/>
-        <line x1="3" y1="15" x2="15" y2="3"/>
+        <line x1="0.55" y1="13" x2="13" y2="0.55"/>
+        <line x1="3" y1="15.45" x2="15.45" y2="3"/>
       </g>
       <polygon points="8,0.8 15.2,8 8,15.2 0.8,8" fill="none" stroke="#090d16" stroke-width="1.15"/>
     </svg>`;

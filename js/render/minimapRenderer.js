@@ -865,14 +865,12 @@ export class MinimapRenderer {
     ctx.strokeStyle = 'rgba(9, 13, 22, 0.65)';
     ctx.stroke();
 
-    // Crisp tactical capture ring
+    // Crisp solid tactical capture ring
     ctx.beginPath();
     ctx.arc(sx, sy, radius, 0, Math.PI * 2);
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = color;
-    ctx.setLineDash([5, 3.5]);
     ctx.stroke();
-    ctx.setLineDash([]);
 
     // Live capture progress arc around base circle
     if (capPct > 0) {
@@ -1047,22 +1045,24 @@ export class MinimapRenderer {
       ctx.restore();
     }
 
-    // Authentic WoT Tank Class Marker (3 equal parallel diagonal bars for HT, 2 for MT)
+    // Authentic WoT Tank Class Marker (3 mathematically equal parallel diagonal bars for HT, 2 for MT)
     const s = v.isPlayer ? 8.0 : 7.0;
+    const borderW = 1.45;
+    const cutW = 1.3;
     ctx.save();
     this._traceClassShape(ctx, v.vehicleClass, s);
     ctx.fillStyle = fill;
     ctx.fill();
 
     if (v.vehicleClass === 'heavyTank') {
-      // Clip inside diamond and carve 2 parallel diagonal '/' cuts at x + y = ±0.28*s
-      // dividing the inner diamond into 3 equal-thickness parallel diagonal bars!
-      const off = s * 0.28;
+      // Exact perpendicular third-width offset accounting for outer border encroachment:
+      // c = (s + (cutW - borderW) * SQRT1_2) / 3 -> guarantees all 3 bars have identical pixel width!
+      const off = (s + (cutW - borderW) * Math.SQRT1_2) / 3;
       ctx.save();
       this._traceClassShape(ctx, 'heavyTank', s);
       ctx.clip();
       ctx.strokeStyle = '#090d16';
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = cutW;
       ctx.beginPath();
       // Cut 1: x + y = -off
       ctx.moveTo(-s, s - off);
