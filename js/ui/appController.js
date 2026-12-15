@@ -112,6 +112,14 @@ class AppController {
       zoomResetBtn: document.getElementById('zoomResetBtn'),
       zoomInBtn: document.getElementById('zoomInBtn'),
 
+      trailsSelect: document.getElementById('trailsSelect'),
+      heatmapSelect: document.getElementById('heatmapSelect'),
+      heatmapFilterSelect: document.getElementById('heatmapFilterSelect'),
+      toggleViewCirclesBtn: document.getElementById('toggleViewCirclesBtn'),
+      toggleTracersBtn: document.getElementById('toggleTracersBtn'),
+      toggleGhostsBtn: document.getElementById('toggleGhostsBtn'),
+      toggleDeadBtn: document.getElementById('toggleDeadBtn'),
+
       minimapCanvas: document.getElementById('minimapCanvas'),
       mapTooltip: document.getElementById('mapTooltip'),
       loadingBanner: document.getElementById('loadingBanner'),
@@ -227,6 +235,44 @@ class AppController {
       this.dom.toggleLabelsBtn.setAttribute('aria-pressed', String(active));
     });
 
+    // Phase 3 Tactical Layer Controls
+    this.dom.trailsSelect.addEventListener('change', (e) => {
+      this._setTrailsMode(e.target.value);
+    });
+
+    this.dom.heatmapSelect.addEventListener('change', (e) => {
+      this._setHeatmapMode(e.target.value);
+    });
+
+    this.dom.heatmapFilterSelect.addEventListener('change', (e) => {
+      this.renderer.setOptions({ heatmapFilter: e.target.value });
+    });
+
+    this.dom.toggleViewCirclesBtn.addEventListener('click', () => {
+      this._toggleViewCircles();
+    });
+
+    this.dom.toggleTracersBtn.addEventListener('click', () => {
+      const active = !this.renderer.options.showTracers;
+      this.renderer.setOptions({ showTracers: active });
+      this.dom.toggleTracersBtn.classList.toggle('chip-active', active);
+      this.dom.toggleTracersBtn.setAttribute('aria-pressed', String(active));
+    });
+
+    this.dom.toggleGhostsBtn.addEventListener('click', () => {
+      const active = !this.renderer.options.showGhosts;
+      this.renderer.setOptions({ showGhosts: active });
+      this.dom.toggleGhostsBtn.classList.toggle('chip-active', active);
+      this.dom.toggleGhostsBtn.setAttribute('aria-pressed', String(active));
+    });
+
+    this.dom.toggleDeadBtn.addEventListener('click', () => {
+      const active = !this.renderer.options.showDead;
+      this.renderer.setOptions({ showDead: active });
+      this.dom.toggleDeadBtn.classList.toggle('chip-active', active);
+      this.dom.toggleDeadBtn.setAttribute('aria-pressed', String(active));
+    });
+
     this.dom.zoomInBtn.addEventListener('click', () => {
       this.renderer.zoomBy(1.3);
       this._updateZoomLabel();
@@ -282,6 +328,16 @@ class AppController {
       } else if (e.key === 'r' || e.key === 'R') {
         this.renderer.resetCamera();
         this._updateZoomLabel();
+      } else if (e.key === 't' || e.key === 'T') {
+        const order = ['off', 'recent', 'selected', 'full'];
+        const next = order[(order.indexOf(this.renderer.options.trailsMode) + 1) % order.length];
+        this._setTrailsMode(next);
+      } else if (e.key === 'v' || e.key === 'V') {
+        this._toggleViewCircles();
+      } else if (e.key === 'h' || e.key === 'H') {
+        const order = ['off', 'positions', 'deaths', 'combat'];
+        const next = order[(order.indexOf(this.renderer.options.heatmapMode) + 1) % order.length];
+        this._setHeatmapMode(next);
       }
     });
 
@@ -631,6 +687,26 @@ class AppController {
     this.renderer.render(state);
   }
 
+  _setTrailsMode(mode) {
+    this.renderer.setOptions({ trailsMode: mode });
+    this.dom.trailsSelect.value = mode;
+    this.dom.trailsSelect.classList.toggle('is-active', mode !== 'off');
+  }
+
+  _setHeatmapMode(mode) {
+    this.renderer.setOptions({ heatmapMode: mode });
+    this.dom.heatmapSelect.value = mode;
+    this.dom.heatmapSelect.classList.toggle('is-active', mode !== 'off');
+    this.dom.heatmapFilterSelect.hidden = mode === 'off';
+  }
+
+  _toggleViewCircles() {
+    const active = !this.renderer.options.showViewCircles;
+    this.renderer.setOptions({ showViewCircles: active });
+    this.dom.toggleViewCirclesBtn.classList.toggle('chip-active', active);
+    this.dom.toggleViewCirclesBtn.setAttribute('aria-pressed', String(active));
+  }
+
   _handleMapHover(info) {
     if (!info) {
       this.dom.mapTooltip.hidden = true;
@@ -645,6 +721,19 @@ class AppController {
 
     const tk = info.tank;
     const v = tk.vehicle;
+
+    // Compute exact distance in meters to currently selected tank (if different)
+    let distHtml = '';
+    const refTank = this.renderer.lastState?.tanks?.find(
+      (x) => x.id === this.selectedTankId
+    );
+    if (refTank && refTank.id !== tk.id && refTank.hasPosition && tk.hasPosition) {
+      const distM = Math.round(Math.hypot(tk.x - refTank.x, tk.z - refTank.z));
+      distHtml = `<div class="tooltip-sub">${escapeHtml(t('distToSelected'))}: <strong>${distM} m</strong>${
+        distM <= 50 ? ' (Proxy)' : distM <= 445 ? ' (≤445m)' : distM <= 564 ? ' (≤564m)' : ' (>564m)'
+      }</div>`;
+    }
+
     const tip = this.dom.mapTooltip;
     tip.innerHTML = `
       <div class="tooltip-title">
@@ -652,13 +741,14 @@ class AppController {
         <span style="color:${tk.isAlly ? 'var(--ally)' : 'var(--enemy)'}">${tk.hp}/${tk.maxHp}</span>
       </div>
       <div class="tooltip-sub">${escapeHtml(v.name)}${v.clan ? ` [${escapeHtml(v.clan)}]` : ''} • ${escapeHtml(translateClass(v.vehicleClass))}</div>
+      ${distHtml}
       <div class="tooltip-stats">
         <span>${info.grid} • ${tk.speedKmh} ${escapeHtml(t('speedUnit'))}</span>
         <span>★ ${tk.kills} • ${v.stats.damageDealt} ${escapeHtml(t('dmgShort'))}</span>
       </div>
     `;
     tip.hidden = false;
-    tip.style.left = `${Math.min(window.innerWidth - 190, info.clientX + 14)}px`;
+    tip.style.left = `${Math.min(window.innerWidth - 200, info.clientX + 14)}px`;
     tip.style.top = `${Math.max(12, info.clientY - 12)}px`;
   }
 

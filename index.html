@@ -115,13 +115,50 @@
               <button type="button" id="toggleGridBtn" class="chip chip-active" aria-pressed="true" data-i18n="gridLabel">
                 Tinklelis
               </button>
-              <button type="button" id="toggleLabelsBtn" class="chip chip-active" aria-pressed="true">
-                Labels
+              <button type="button" id="toggleLabelsBtn" class="chip chip-active" aria-pressed="true" data-i18n="labelsLabel">
+                Pavadinimai
               </button>
               <button type="button" id="zoomOutBtn" class="chip" title="Zoom out">−</button>
               <button type="button" id="zoomResetBtn" class="chip" title="Reset zoom (R)">1.0×</button>
               <button type="button" id="zoomInBtn" class="chip" title="Zoom in">+</button>
             </div>
+          </div>
+
+          <!-- Tactical Analysis Layers Bar (Phase 3) -->
+          <div class="layers-toolbar" aria-label="Tactical analysis layers">
+            <select id="trailsSelect" class="layer-select" aria-label="Movement trails">
+              <option value="off" data-i18n="trails_off">Pėdsakai: Išj.</option>
+              <option value="recent" data-i18n="trails_recent">Pėdsakai: 30 s</option>
+              <option value="selected" data-i18n="trails_selected">Pėdsakai: Pasirinktas</option>
+              <option value="full" data-i18n="trails_full">Pėdsakai: Visi</option>
+            </select>
+
+            <select id="heatmapSelect" class="layer-select" aria-label="Heatmap mode">
+              <option value="off" data-i18n="heatmap_off">Heatmap: Išj.</option>
+              <option value="positions" data-i18n="heatmap_positions">Heatmap: Pozicijos</option>
+              <option value="deaths" data-i18n="heatmap_deaths">Heatmap: Mirtys</option>
+              <option value="combat" data-i18n="heatmap_combat">Heatmap: Kovos</option>
+            </select>
+
+            <select id="heatmapFilterSelect" class="layer-select" aria-label="Heatmap team filter" hidden>
+              <option value="all" data-i18n="hmFilter_all">Visi</option>
+              <option value="allies" data-i18n="hmFilter_allies">Sąjungininkai</option>
+              <option value="enemies" data-i18n="hmFilter_enemies">Priešai</option>
+              <option value="selected" data-i18n="hmFilter_selected">Pasirinktas</option>
+            </select>
+
+            <button type="button" id="toggleViewCirclesBtn" class="chip" aria-pressed="false" data-i18n="viewCirclesLabel">
+              445m / 564m
+            </button>
+            <button type="button" id="toggleTracersBtn" class="chip chip-active" aria-pressed="true" data-i18n="tracersLabel">
+              Šūviai
+            </button>
+            <button type="button" id="toggleGhostsBtn" class="chip chip-active" aria-pressed="true" data-i18n="ghostsLabel">
+              Paskutinė žin.
+            </button>
+            <button type="button" id="toggleDeadBtn" class="chip chip-active" aria-pressed="true" data-i18n="deadLabel">
+              Žuvę
+            </button>
           </div>
 
           <!-- Square Responsive Minimap Viewport -->

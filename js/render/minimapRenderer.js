@@ -20,6 +20,52 @@ import {
   normToWorld,
   worldToGridCell,
 } from '../data/maps.js';
+import { findLastIndexAtOrBefore } from '../parser/wotreplayParser.js';
+
+const TYPICAL_VIEW_RANGE = {
+  lightTank: 465,
+  mediumTank: 445,
+  heavyTank: 415,
+  'AT-SPG': 400,
+  SPG: 320,
+};
+
+/**
+ * Builds a 256-entry RGBA thermal color lookup table
+ * (transparent -> deep navy -> cyan -> emerald -> yellow -> orange -> hot crimson).
+ */
+function buildThermalLut() {
+  const stops = [
+    [0.0, 0, 0, 0, 0],
+    [0.12, 14, 116, 144, 70],
+    [0.32, 34, 197, 94, 135],
+    [0.58, 250, 204, 21, 185],
+    [0.8, 249, 115, 22, 215],
+    [1.0, 239, 68, 68, 240],
+  ];
+  const lut = new Uint8ClampedArray(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255;
+    let s0 = stops[0];
+    let s1 = stops[stops.length - 1];
+    for (let k = 0; k < stops.length - 1; k++) {
+      if (t >= stops[k][0] && t <= stops[k + 1][0]) {
+        s0 = stops[k];
+        s1 = stops[k + 1];
+        break;
+      }
+    }
+    const span = Math.max(1e-5, s1[0] - s0[0]);
+    const a = (t - s0[0]) / span;
+    lut[i * 4] = Math.round(s0[1] + (s1[1] - s0[1]) * a);
+    lut[i * 4 + 1] = Math.round(s0[2] + (s1[2] - s0[2]) * a);
+    lut[i * 4 + 2] = Math.round(s0[3] + (s1[3] - s0[3]) * a);
+    lut[i * 4 + 3] = Math.round(s0[4] + (s1[4] - s0[4]) * a);
+  }
+  return lut;
+}
+
+const THERMAL_LUT = buildThermalLut();
 
 export class MinimapRenderer {
   /**
@@ -67,6 +113,12 @@ export class MinimapRenderer {
     this.mapImageStatus = 'fallback'; // 'loaded' | 'fallback' | 'custom'
     this._mapLoadToken = 0;
     this._screenPositions = []; // [{ id, sx, sy, state }] for hit-testing
+
+    // Offscreen heatmap cache
+    this._heatmapCanvas = document.createElement('canvas');
+    this._heatmapCanvas.width = 256;
+    this._heatmapCanvas.height = 256;
+    this._heatmapCacheKey = null;
 
     this._bindEvents();
     this._resizeObserver = new ResizeObserver(() => this.resize());
@@ -117,6 +169,7 @@ export class MinimapRenderer {
   setBattle(battle) {
     this.battle = battle;
     this.selectedTankId = battle?.meta?.playerEntityId ?? null;
+    this._heatmapCacheKey = null;
     this.resetCamera();
     this._loadMapImage(battle?.map?.imageUrls || []);
   }
@@ -131,11 +184,19 @@ export class MinimapRenderer {
 
   setSelectedTank(id) {
     this.selectedTankId = id;
+    if (this.options.heatmapFilter === 'selected') {
+      this._heatmapCacheKey = null;
+    }
     if (this.lastState) this.render(this.lastState);
   }
 
   setOptions(partial) {
+    const prevHm = `${this.options.heatmapMode}:${this.options.heatmapFilter}`;
     Object.assign(this.options, partial);
+    const nextHm = `${this.options.heatmapMode}:${this.options.heatmapFilter}`;
+    if (prevHm !== nextHm) {
+      this._heatmapCacheKey = null;
+    }
     if (this.lastState) this.render(this.lastState);
   }
 
@@ -342,6 +403,11 @@ export class MinimapRenderer {
     // 1. Background / Map image or tactical grid fallback
     this._drawMapBackground(ctx, size);
 
+    // 1b. Thermal Heatmap overlay (cached 256x256 Gaussian offscreen canvas)
+    if (this.options.heatmapMode !== 'off') {
+      this._drawHeatmap(ctx, size);
+    }
+
     // 2. Grid overlay (A-K / 1-0)
     if (this.options.showGrid) {
       this._drawGridOverlay(ctx, size, palette);
@@ -349,6 +415,16 @@ export class MinimapRenderer {
 
     // 3. Base flags & live capture progress rings
     this._drawBases(ctx, state, palette);
+
+    // 3b. Movement Trails (recent 30s / full match / selected tank)
+    if (this.options.trailsMode !== 'off') {
+      this._drawTrails(ctx, state, palette);
+    }
+
+    // 3c. Tactical View / Spotting / Render Distance Circles (50m, view, 445m, 564m)
+    if (this.options.showViewCircles) {
+      this._drawViewCircles(ctx, state, palette);
+    }
 
     // 4. Shell tracers & hit markers
     if (this.options.showTracers && state.recentShots?.length) {
@@ -375,6 +451,264 @@ export class MinimapRenderer {
 
       this._screenPositions.push({ id: tk.id, sx, sy, state: tk });
       this._drawTank(ctx, tk, sx, sy, palette);
+    }
+
+    ctx.restore();
+  }
+
+  _drawHeatmap(ctx, size) {
+    const mode = this.options.heatmapMode;
+    const filter = this.options.heatmapFilter;
+    const key = `${this.battle.fileName}|${mode}|${filter}|${
+      filter === 'selected' ? this.selectedTankId : 'any'
+    }`;
+
+    if (this._heatmapCacheKey !== key) {
+      this._rebuildHeatmapCanvas(mode, filter);
+      this._heatmapCacheKey = key;
+    }
+
+    const mapW = size * this.zoom;
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this._heatmapCanvas, this.panX, this.panY, mapW, mapW);
+    ctx.restore();
+  }
+
+  _rebuildHeatmapCanvas(mode, filter) {
+    const hmSize = 256;
+    const hctx = this._heatmapCanvas.getContext('2d');
+    hctx.clearRect(0, 0, hmSize, hmSize);
+
+    const bounds = this.battle.map.bounds;
+    const playerTeam = this.battle.meta.playerTeam || 1;
+    const matchesVehicle = (v) => {
+      if (!v) return false;
+      if (filter === 'allies') return v.team === playerTeam;
+      if (filter === 'enemies') return v.team !== playerTeam;
+      if (filter === 'selected') return v.id === this.selectedTankId;
+      return true;
+    };
+
+    const points = [];
+    if (mode === 'positions') {
+      for (const v of this.battle.vehicles) {
+        if (!matchesVehicle(v) || !v.positions.length) continue;
+        // Stride sampling so heat reflects time spent evenly regardless of packet rate
+        let lastSampleT = -999;
+        for (const p of v.positions) {
+          if (p.t - lastSampleT < 2.0) continue;
+          lastSampleT = p.t;
+          const { nx, ny } = worldToNorm(p.x, p.z, bounds);
+          points.push({ x: nx * hmSize, y: ny * hmSize, weight: 0.14 });
+        }
+      }
+    } else if (mode === 'deaths') {
+      for (const v of this.battle.vehicles) {
+        if (!matchesVehicle(v) || v.deathTime === null || !v.positions.length) continue;
+        const idx = findLastIndexAtOrBefore(v.positions, v.deathTime);
+        const p = v.positions[Math.max(0, idx)];
+        const { nx, ny } = worldToNorm(p.x, p.z, bounds);
+        points.push({ x: nx * hmSize, y: ny * hmSize, weight: 0.72 });
+      }
+    } else if (mode === 'combat') {
+      for (const s of this.battle.shots) {
+        const attacker = this.battle.vehiclesById.get(s.attackerId);
+        const target = s.targetId ? this.battle.vehiclesById.get(s.targetId) : null;
+        const ok =
+          filter === 'all' ||
+          matchesVehicle(attacker) ||
+          matchesVehicle(target);
+        if (!ok) continue;
+        const { nx, ny } = worldToNorm(s.x2, s.z2, bounds);
+        points.push({
+          x: nx * hmSize,
+          y: ny * hmSize,
+          weight: s.damage > 0 ? Math.min(0.65, 0.22 + s.damage / 1800) : 0.14,
+        });
+      }
+    }
+
+    if (points.length === 0) return;
+
+    // Accumulate soft radial Gaussian splats into alpha channel
+    const radius = mode === 'positions' ? 14 : 18;
+    const densityBoost =
+      mode === 'positions'
+        ? Math.min(1, Math.max(0.18, 120 / Math.sqrt(points.length)))
+        : 1;
+
+    for (const pt of points) {
+      const alpha = Math.min(0.9, pt.weight * densityBoost);
+      const grad = hctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, radius);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(255, 255, 255, ${(alpha * 0.35).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      hctx.fillStyle = grad;
+      hctx.fillRect(pt.x - radius, pt.y - radius, radius * 2, radius * 2);
+    }
+
+    // Colorize alpha density buffer using thermal LUT
+    const imgData = hctx.getImageData(0, 0, hmSize, hmSize);
+    const data = imgData.data;
+    let maxA = 1;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] > maxA) maxA = data[i];
+    }
+
+    const scale = 255 / maxA;
+    for (let i = 0; i < data.length; i += 4) {
+      const rawA = data[i + 3];
+      if (rawA < 6) {
+        data[i + 3] = 0;
+        continue;
+      }
+      const norm = Math.min(255, Math.round(rawA * scale));
+      const lutIdx = norm * 4;
+      data[i] = THERMAL_LUT[lutIdx];
+      data[i + 1] = THERMAL_LUT[lutIdx + 1];
+      data[i + 2] = THERMAL_LUT[lutIdx + 2];
+      data[i + 3] = THERMAL_LUT[lutIdx + 3];
+    }
+    hctx.putImageData(imgData, 0, 0);
+  }
+
+  _drawTrails(ctx, state, palette) {
+    const mode = this.options.trailsMode;
+    const now = state.t;
+    const windowSec = mode === 'recent' ? 30 : Infinity;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (const tk of state.tanks) {
+      const v = tk.vehicle;
+      if (mode === 'selected' && tk.id !== this.selectedTankId) continue;
+      if (!v.positions || v.positions.length < 2) continue;
+
+      const isSelected = tk.id === this.selectedTankId;
+      const endT = v.deathTime !== null ? Math.min(now, v.deathTime) : now;
+      const endIdx = findLastIndexAtOrBefore(v.positions, endT);
+      if (endIdx < 1) continue;
+
+      const startT = Math.max(0, endT - windowSec);
+      let startIdx =
+        windowSec === Infinity ? 0 : Math.max(0, findLastIndexAtOrBefore(v.positions, startT));
+
+      const color = v.isPlayer
+        ? palette.player
+        : v.isPlatoon
+          ? palette.platoon
+          : tk.isAlly
+            ? palette.ally
+            : palette.enemy;
+
+      // Downsample very dense paths on the fly for crisp 60 FPS rendering
+      const count = endIdx - startIdx + 1;
+      const step = count > 220 ? Math.ceil(count / 220) : 1;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = isSelected ? 2.4 : 1.35;
+      ctx.globalAlpha = isSelected ? 0.88 : mode === 'full' ? 0.36 : 0.56;
+
+      ctx.beginPath();
+      let started = false;
+      let prevX = 0;
+      let prevZ = 0;
+      for (let i = startIdx; i <= endIdx; i += step) {
+        const p = v.positions[i];
+        const { sx, sy } = this._worldToCanvas(p.x, p.z);
+        if (!started || Math.hypot(p.x - prevX, p.z - prevZ) > 160) {
+          ctx.moveTo(sx, sy);
+          started = true;
+        } else {
+          ctx.lineTo(sx, sy);
+        }
+        prevX = p.x;
+        prevZ = p.z;
+      }
+
+      // Connect smoothly to current interpolated tank position
+      if (tk.hasPosition && tk.x !== null && tk.z !== null && tk.alive) {
+        const cur = this._worldToCanvas(tk.x, tk.z);
+        if (started && Math.hypot(tk.x - prevX, tk.z - prevZ) < 160) {
+          ctx.lineTo(cur.sx, cur.sy);
+        }
+      }
+      ctx.stroke();
+
+      // Highlight spawn point for selected tank in selected/full mode
+      if (isSelected && mode !== 'recent') {
+        const p0 = v.positions[startIdx];
+        const s0 = this._worldToCanvas(p0.x, p0.z);
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(s0.sx, s0.sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  _drawViewCircles(ctx, state, palette) {
+    const target =
+      state.tanks.find((tk) => tk.id === this.selectedTankId) ||
+      state.tanks.find((tk) => tk.vehicle.isPlayer);
+    if (!target || !target.hasPosition || target.x === null || target.z === null) return;
+
+    const { sx, sy } = this._worldToCanvas(target.x, target.z);
+    const mapSizeMeters = this.battle.map.sizeMeters || 1000;
+    const pxPerMeter = (this.cssSize * this.zoom) / mapSizeMeters;
+    const viewRange = TYPICAL_VIEW_RANGE[target.vehicle.vehicleClass] || 425;
+
+    const circles = [
+      { meters: 50, label: '50m', color: 'rgba(56, 189, 248, 0.85)', dash: [3, 3], width: 1.2 },
+      {
+        meters: viewRange,
+        label: `~${viewRange}m`,
+        color: 'rgba(74, 222, 128, 0.78)',
+        dash: [],
+        width: 1.35,
+      },
+      { meters: 445, label: '445m', color: 'rgba(248, 250, 252, 0.72)', dash: [6, 4], width: 1.3 },
+      { meters: 564, label: '564m', color: 'rgba(250, 204, 21, 0.82)', dash: [8, 4], width: 1.5 },
+    ];
+
+    ctx.save();
+    ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+
+    for (const c of circles) {
+      const r = c.meters * pxPerMeter;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = c.width;
+      ctx.setLineDash(c.dash);
+      ctx.stroke();
+
+      // Subtle fill inside 50m proxy circle
+      if (c.meters === 50) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.fill();
+      }
+
+      // Label at top (or bottom if near top border) of ring
+      if (r >= 18) {
+        const labelY = sy - r > 16 ? sy - r - 2 : sy + r + 11;
+        if (labelY > 10 && labelY < this.cssSize - 4 && sx > 24 && sx < this.cssSize - 24) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+          ctx.fillText(c.label, sx + 0.8, labelY + 0.8);
+          ctx.fillStyle = c.color;
+          ctx.fillText(c.label, sx, labelY);
+        }
+      }
     }
 
     ctx.restore();
