@@ -33,7 +33,7 @@ const TANK_CLASS_PATTERNS = [
   // SPGs (Artillery)
   {
     cls: 'SPG',
-    re: /(G_E|GW_|GWE|Bison|Wespe|Grille(?!_15)|Hummel|M40M43|M53_M55|T92(?!_LT)|M12|M44|M37|M7_Priest|S-51|SU-14|212A|Obj261|Object_261|SU-8|SU-5|SU-26|Lorr155|BC155|Bat_Chatillon155|AMX_13F3|ConquerorGC|FV3805|FV207|FV304|Crusader_SP|Sexton|LefH)/i,
+    re: /(G_E|GW_|GWE|Bison|Wespe|Grille(?!_15)|Hummel|M40M43|M53_M55|T92(?!_LT)|M12|M44|M37|M7_Priest|S-51|SU-14|212A|Obj261|Object_261|SU-8|SU-5|SU-26|Lorr155|BC155|Bat_Chatillon155|AMX_13F3|ConquerorGC|Conqueror_Gun|G_Tiger|G_Panther|GW_Tiger|Sturmpanzer|SU14|SU-18|SU122A|Object_212|Obj212|Lorraine155|Crusader_5inch|Bishop|Birch_Gun|Loyd_Gun|FV3805|FV207|FV304|Crusader_SP|Sexton|LefH)/i,
   },
   // Tank Destroyers (AT-SPG)
   {
@@ -627,6 +627,23 @@ function mergeBlock1Results(
     if (!v.stats.survived && entry.killerID) {
       v.killerId = Number(entry.killerID);
     }
+
+    // Only artillery can deal stun-assisted damage: this battle-result signal is
+    // authoritative and overrides any name-pattern guess (e.g. Conqueror_Gun,
+    // G_Tiger codes that the heavy-tank regex would otherwise claim).
+    if (Number(entry.damageAssistedStun || 0) > 0) v.vehicleClass = 'SPG';
+  }
+
+  // Same check for the recording player from the personal results block.
+  const personalObj = battleResults?.personal;
+  if (personalObj && typeof personalObj === 'object') {
+    const ownVeh =
+      vehiclesMap.get(playerEntityId) ||
+      Array.from(vehiclesMap.values()).find((x) => x.isPlayer);
+    const personalStun = Object.values(personalObj).some(
+      (p) => p && typeof p === 'object' && Number(p.damageAssistedStun || 0) > 0
+    );
+    if (ownVeh && personalStun) ownVeh.vehicleClass = 'SPG';
   }
 
   return extractPersonalTelemetry(battleResults, vehiclesMap, playerEntityId);
