@@ -709,16 +709,162 @@ function findMultiEnemyFocusWindow(playerId, shots, vehiclesById) {
 }
 
 /**
- * Optional Gemini LLM Deep Coach: sends structured match telemetry directly
- * from the user's browser to Google's Gemini API using their personal API key.
+ * Detects the LLM provider from the API key prefix.
+ * Order matters: more specific `sk-` prefixes must be checked before plain `sk-`.
+ */
+export function detectAiProvider(apiKey) {
+  const k = String(apiKey || '').trim();
+  if (/^sk-ant-/.test(k)) return 'anthropic';
+  if (/^AIza/.test(k)) return 'gemini';
+  if (/^sk-or-/.test(k)) return 'openrouter';
+  if (/^gsk_/.test(k)) return 'groq';
+  if (/^xai-/.test(k)) return 'xai';
+  if (/^sk-/.test(k)) return 'openai'; // also DeepSeek (same prefix) – tried as fallback
+  return null;
+}
+
+const PROVIDER_LABELS = {
+  anthropic: 'Claude (Anthropic)',
+  gemini: 'Gemini (Google)',
+  openai: 'OpenAI',
+  deepseek: 'DeepSeek',
+  openrouter: 'OpenRouter',
+  groq: 'Groq',
+  xai: 'xAI Grok',
+};
+
+/** OpenAI-compatible chat endpoints and model candidates (first one that exists wins). */
+const OPENAI_COMPATIBLE = {
+  openai: { base: 'https://api.openai.com/v1', models: ['gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini'] },
+  deepseek: { base: 'https://api.deepseek.com/v1', models: ['deepseek-chat'] },
+  openrouter: { base: 'https://openrouter.ai/api/v1', models: ['openrouter/auto'] },
+  groq: { base: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'] },
+  xai: { base: 'https://api.x.ai/v1', models: ['grok-3-mini', 'grok-beta'] },
+};
+
+class ProviderHttpError extends Error {
+  constructor(provider, status, body) {
+    super(`${PROVIDER_LABELS[provider] || provider} API HTTP ${status}: ${String(body).slice(0, 180)}`);
+    this.status = status;
+    this.body = String(body);
+  }
+}
+
+/** True when the error means "this model name does not exist / is not available" → try next candidate. */
+function isModelUnavailable(err) {
+  if (!(err instanceof ProviderHttpError)) return false;
+  if (err.status === 404) return true;
+  return err.status === 400 && /model/i.test(err.body) && /(not.?found|does not exist|invalid|unknown|decommission|unsupported)/i.test(err.body);
+}
+
+async function callGemini(apiKey, prompt) {
+  const candidates = ['gemini-2.5-flash', 'gemini-flash-latest'];
+  let lastErr = null;
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.45, maxOutputTokens: 900 },
+      }),
+    });
+    if (!resp.ok) {
+      lastErr = new ProviderHttpError('gemini', resp.status, await resp.text().catch(() => ''));
+      if (isModelUnavailable(lastErr)) continue;
+      throw lastErr;
+    }
+    const data = await resp.json();
+    const text =
+      data?.candidates?.[0]?.content?.parts?.map((pt) => pt.text || '').join('\n').trim() || '';
+    if (!text) throw new Error('Empty response from Gemini API.');
+    return { text, model };
+  }
+  throw lastErr;
+}
+
+async function callAnthropic(apiKey, prompt) {
+  const model = 'claude-opus-5-5';
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
+      // Required for calling the API directly from a browser page (key stays in the user's browser)
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 16000,
+      fallbacks: 'default',
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+  if (!resp.ok) {
+    throw new ProviderHttpError('anthropic', resp.status, await resp.text().catch(() => ''));
+  }
+  const data = await resp.json();
+  if (data?.stop_reason === 'refusal') {
+    throw new Error('Claude declined this request (stop_reason: refusal).');
+  }
+  const text = (data?.content || [])
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text)
+    .join('\n')
+    .trim();
+  if (!text) throw new Error('Empty response from Claude API.');
+  return { text, model: data.model || model };
+}
+
+async function callOpenAICompatible(provider, apiKey, prompt) {
+  const cfg = OPENAI_COMPATIBLE[provider];
+  let lastErr = null;
+  for (const model of cfg.models) {
+    const resp = await fetch(`${cfg.base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
+    });
+    if (!resp.ok) {
+      lastErr = new ProviderHttpError(provider, resp.status, await resp.text().catch(() => ''));
+      if (isModelUnavailable(lastErr)) continue;
+      throw lastErr;
+    }
+    const data = await resp.json();
+    const text = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (!text) throw new Error(`Empty response from ${PROVIDER_LABELS[provider]} API.`);
+    return { text, model: data.model || model };
+  }
+  throw lastErr;
+}
+
+/**
+ * Optional LLM Deep Coach: sends structured match telemetry directly from the
+ * user's browser to whichever provider their API key belongs to (Gemini, Claude,
+ * OpenAI, DeepSeek, OpenRouter, Groq, xAI). The key never leaves the browser
+ * except in the request to that provider.
  */
 export async function requestGeminiDeepCoach(battle, report, apiKey, lang = 'lt') {
   const cleanKey = String(apiKey || '').trim();
   if (!cleanKey) {
     throw new Error(
       lang === 'lt'
-        ? 'Įveskite savo Gemini API raktą.'
-        : 'Please enter your Gemini API key.'
+        ? 'Įveskite savo AI API raktą (Gemini, Claude, OpenAI, DeepSeek, OpenRouter, Groq ar xAI).'
+        : 'Please enter your AI API key (Gemini, Claude, OpenAI, DeepSeek, OpenRouter, Groq or xAI).'
+    );
+  }
+  const provider = detectAiProvider(cleanKey);
+  if (!provider) {
+    throw new Error(
+      lang === 'lt'
+        ? 'Neatpažintas API raktas. Palaikomi: Gemini (AIza…), Claude (sk-ant-…), OpenAI / DeepSeek (sk-…), OpenRouter (sk-or-…), Groq (gsk_…), xAI (xai-…).'
+        : 'Unrecognised API key. Supported: Gemini (AIza…), Claude (sk-ant-…), OpenAI / DeepSeek (sk-…), OpenRouter (sk-or-…), Groq (gsk_…), xAI (xai-…).'
     );
   }
 
@@ -769,26 +915,39 @@ ${JSON.stringify(payloadSummary)}`
 Battle telemetry JSON:
 ${JSON.stringify(payloadSummary)}`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.45, maxOutputTokens: 900 },
-    }),
-  });
-
-  if (!resp.ok) {
-    const errBody = await resp.text().catch(() => '');
-    throw new Error(`Gemini API HTTP ${resp.status}: ${errBody.slice(0, 140)}`);
+  let result;
+  let usedProvider = provider;
+  if (provider === 'gemini') {
+    result = await callGemini(cleanKey, prompt);
+  } else if (provider === 'anthropic') {
+    result = await callAnthropic(cleanKey, prompt);
+  } else if (provider === 'openai') {
+    // OpenAI and DeepSeek keys share the `sk-` prefix: if OpenAI rejects the key, try DeepSeek.
+    // OpenAI's 401 responses carry no CORS header, so in a browser a bad key shows up as a
+    // network TypeError ("Failed to fetch") rather than an HTTP 401.
+    try {
+      result = await callOpenAICompatible('openai', cleanKey, prompt);
+    } catch (err) {
+      const keyRejected =
+        err instanceof TypeError || (err instanceof ProviderHttpError && err.status === 401);
+      if (!keyRejected) throw err;
+      try {
+        result = await callOpenAICompatible('deepseek', cleanKey, prompt);
+        usedProvider = 'deepseek';
+      } catch (dsErr) {
+        if (dsErr instanceof ProviderHttpError && dsErr.status === 401) {
+          throw new Error(
+            lang === 'lt'
+              ? 'Raktą atmetė ir OpenAI, ir DeepSeek. Patikrinkite, ar raktas teisingas ir aktyvus.'
+              : 'The key was rejected by both OpenAI and DeepSeek. Check that it is correct and active.'
+          );
+        }
+        throw dsErr;
+      }
+    }
+  } else {
+    result = await callOpenAICompatible(provider, cleanKey, prompt);
   }
 
-  const data = await resp.json();
-  const text =
-    data?.candidates?.[0]?.content?.parts?.map((pt) => pt.text || '').join('\n').trim() || '';
-  if (!text) {
-    throw new Error('Empty response from Gemini API.');
-  }
-  return text;
+  return `[${PROVIDER_LABELS[usedProvider]} · ${result.model}]\n\n${result.text}`;
 }
